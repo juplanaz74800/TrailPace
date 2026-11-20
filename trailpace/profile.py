@@ -128,6 +128,55 @@ def grade_profile(wins, hrmax):
     return res
 
 
+def hr_model(wl, hrmax, min_windows=400):
+    """Modèle personnel de fréquence cardiaque : FC = a + b x puissance + c x temps écoulé (h).
+
+    Étape 1 (a, b) : fenêtres de 30 s en course (> 1,5 m/s), puissance > 80 W, FC plausible, après 20 min d'échauffement ; deux passes en écartant
+    les résidus > 2,5 écarts-types.
+    Étape 2 (dérive cardiaque c, bpm/h à puissance constante) : pour chaque sortie d'au moins 1 h 30, pente du résidu de FC en fonction du temps, après 30 min ;
+    médiane des pentes, bornée à 0–5 bpm/h. Elle n'est retenue qu'avec au moins 3 sorties longues, sinon None (dérive non mesurable).
+    Retourne None s'il n'y a pas assez de données de puissance."""
+    per = []
+    for info, w in wl:
+        m = (np.isfinite(w["hr"]) & np.isfinite(w["power"]) & (w["power"] > 80) & (w["v"] > 1.5) & (w["t"] >= 1200)
+             & (w["hr"] > 0.5 * hrmax) & (w["hr"] <= hrmax))
+        if m.sum():
+            per.append((info["duration_s"], w["power"][m], w["hr"][m], w["t"][m] / 3600))
+    if not per:
+        return None
+    P, H = np.concatenate([x[1] for x in per]), np.concatenate([x[2] for x in per])
+    if len(P) < min_windows:
+        return None
+    keep = np.ones(len(P), bool)
+    for _ in range(3):
+        b, a0 = np.polyfit(P[keep], H[keep], 1)
+        res = H - (a0 + b * P)
+        keep = np.abs(res) < 2.5 * res[keep].std()
+    b, a0 = np.polyfit(P[keep], H[keep], 1)
+    res = H[keep] - (a0 + b * P[keep])
+    r2 = 1 - float((res ** 2).sum()) / float(((H[keep] - H[keep].mean()) ** 2).sum())
+    slopes = []
+    for dur, Pi, Hi, Ti in per:
+        m = Ti >= 0.5
+        if dur >= 5400 and m.sum() >= 40 and Ti[m].max() - Ti[m].min() >= 0.75:
+            slopes.append(float(np.polyfit(Ti[m], Hi[m] - (a0 + b * Pi[m]), 1)[0]))
+    drift = float(np.clip(np.median(slopes), 0.0, 5.0)) if len(slopes) >= 3 else None
+    blocks = []             # écart de la FC moyenne sur 10 min (20 fenêtres) : la fourchette utile pour une section du plan
+    for _, Pi, Hi, _ in per:
+        r = Hi - (a0 + b * Pi)
+        blocks += [float(r[k:k + 20].mean()) for k in range(0, len(r) - 19, 20)]
+    rmse10 = float(np.std(blocks)) if len(blocks) >= 10 else float(res.std())
+    return {"a": float(a0), "b": float(b), "c_per_h": drift, "drift_sessions": len(slopes), "rmse": float(res.std()), "rmse_10min": rmse10, "r2": r2,
+            "n": int(keep.sum()), "t_max_h": float(np.percentile(np.concatenate([x[3] for x in per]), 99))}
+
+
+def hr_predict(model, power, t_h, hrmax):
+    """FC attendue (bpm) à une puissance donnée et un temps écoulé ; la dérive cesse de croître au-delà de 6 h et la FC est bornée à 97 % de la FCmax."""
+    c = model.get("c_per_h") or 0.0
+    hr = model["a"] + model["b"] * power + c * min(max(t_h, 0.0), 6.0)
+    return float(min(hr, 0.97 * hrmax))
+
+
 DURATIONS = [60, 120, 180, 300, 600, 1200, 1800, 2700, 3600, 5400, 7200]
 
 

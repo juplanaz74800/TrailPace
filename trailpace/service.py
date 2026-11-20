@@ -105,7 +105,9 @@ def profile_json(force=False, progress=None):
         kcal_kg = float((P.minetti_cost(w["grade"]) * w["v"] * P.W).sum() / 4184)
         sessions.append({"start": s["start"], "dur_h": round(s["duration_s"] / 3600, 2), "dist_km": round(s["dist_km"], 1),
                          "gain": round(s["gain"]), "kcal_per_kg": round(kcal_kg, 2)})
+    hrm = P.hr_model(wl, hrmax)
     out = {
+        "hr_model": {k: (round(v, 4) if isinstance(v, float) else v) for k, v in hrm.items()} if hrm else None,
         "sessions": sessions,
         "median_alt": float(np.median(alts)) if alts.size else None,
         "window_days": window_days, "files_total": meta.get("total_files"), "files_selected": meta.get("selected_files"),

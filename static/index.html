@@ -303,6 +303,12 @@ function syncDrift(p){
   $('#d_note').textContent=m?`Mesurée sur ${m.runs} sorties longues (${m.blocks} blocs) : efficience ${fmt(m.raw,1)} %/h, intervalle ${fmt(m.ci_lo,1)} à ${fmt(m.ci_hi,1)}. `+(di.reliable?'Mesure fiable.':'Mesure peu fiable (intervalle proche de zéro ou peu de données) : préfère une valeur manuelle ou la valeur par défaut (1,5 %/h).'):'Pas de mesure dans le profil : valeur par défaut 1,5 %/h, modifiable.';
   refreshLabels();
 }
+function hrNote(p){
+  const m=p.hr_info, s0=p.sections[0];
+  if(m&&s0&&s0.hr_method==='modèle FC-puissance')
+    return `FC cible = FC attendue à la puissance cible de chaque section d'après ton modèle personnel (FC = ${fmt(m.a)} + ${fmt(m.b,3)} × puissance${m.c_per_h?` + ${fmt(m.c_per_h,1)} bpm/h de dérive`:', dérive cardiaque non mesurable sur tes sorties : supposée nulle'}), ajusté sur ${fmt(m.n)} fenêtres de 30 s ; la fourchette est l'écart habituel sur 10 min (±${fmt(m.rmse_10min,0)} bpm). Tes données couvrent ${fmt(m.t_max_h,1)} h : au-delà, c'est une extrapolation (FC bornée à 97 % de la FCmax).`;
+  return "FC cible approximative (interpolation entre ton effort de référence et tes records de 30 min) : sans données de puissance, elle ne dépend que de l'effort moyen.";
+}
 function renderPlan(p){
   syncDrift(p);
   if(!parseTarget()&&pctAuto) $('#p_pct').value=Math.round(p.pct*100);
@@ -326,8 +332,8 @@ function renderPlan(p){
   p.sections.forEach(s=>{const pc=s.pace_min_km, pm=Math.floor(pc), ps=Math.round((pc-pm)*60);
     const mg=s.cutoff_margin_min!=null?`${s.cutoff} (<span class="${s.cutoff_margin_min<60?'bad':''}">${fmt(s.cutoff_margin_min/60,1)} h</span>)`:'–';
     const w=s.temp!=null?`${fmt(s.temp,0)} °C · ${s.rain_mm_h>0.2?fmt(s.rain_mm_h,1)+' mm/h · ':''}${fmt(s.wind_kmh)} km/h`:'–';
-    h+=`<tr><td>${esc(s.from)} → ${esc(s.to)}</td><td>${fmt(s.dist_km,1)}</td><td>+${fmt(s.gain)} / −${fmt(s.loss)}</td><td>${s.time}</td><td>${pm}'${String(ps).padStart(2,'0')}/km</td><td>${s.arrival}</td><td>${s.clock}</td><td>${s.stop_min||'–'}</td><td>${fmt(s.hr_target)} bpm</td>${p.power?`<td>${fmt(s.power_w)} W <span class="mute">(${fmt(s.power_pct_cp)} %)</span></td>`:''}<td>${mg}</td><td>${w}</td></tr>`;});
-  h+=`</table><p class="mute">Allure = temps de déplacement sur la section, arrêt exclu. FC cible interpolée entre ta FC à l'effort de référence et ta FC sur tes meilleurs efforts de 30 min. Météo : ${esc(p.weather_source||'indisponible')}.${!p.weather_forecast_until&&p.weather_forecast_from?` <b>Les prévisions réelles seront disponibles à partir du ${new Date(p.weather_forecast_from+'T12:00').toLocaleDateString('fr-FR')}</b> (16 jours avant le départ) ; elles sont plus fiables à l'approche de la course, et la page les utilisera automatiquement.`:''}</p></div>`;
+    h+=`<tr><td>${esc(s.from)} → ${esc(s.to)}</td><td>${fmt(s.dist_km,1)}</td><td>+${fmt(s.gain)} / −${fmt(s.loss)}</td><td>${s.time}</td><td>${pm}'${String(ps).padStart(2,'0')}/km</td><td>${s.arrival}</td><td>${s.clock}</td><td>${s.stop_min||'–'}</td><td>${fmt(s.hr_target)} bpm${s.hr_lo!=null?`<br><span class="mute">${fmt(s.hr_lo)}–${fmt(s.hr_hi)}</span>`:''}</td>${p.power?`<td>${fmt(s.power_w)} W <span class="mute">(${fmt(s.power_pct_cp)} %)</span></td>`:''}<td>${mg}</td><td>${w}</td></tr>`;});
+  h+=`</table><p class="mute">Allure = temps de déplacement sur la section, arrêt exclu. ${hrNote(p)} Météo : ${esc(p.weather_source||'indisponible')}.${!p.weather_forecast_until&&p.weather_forecast_from?` <b>Les prévisions réelles seront disponibles à partir du ${new Date(p.weather_forecast_from+'T12:00').toLocaleDateString('fr-FR')}</b> (16 jours avant le départ) ; elles sont plus fiables à l'approche de la course, et la page les utilisera automatiquement.`:''}</p></div>`;
   $('#plan_out').innerHTML=h;
   Charts.plan(p);
 }

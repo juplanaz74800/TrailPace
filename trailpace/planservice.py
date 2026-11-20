@@ -9,6 +9,7 @@ import numpy as np
 from . import course as C
 from . import osm as O
 from . import plan as PL
+from . import profile as PRF
 from . import weather as WX
 from .fit_import import load_archive
 from .service import GPX, FIT_DIR, OSM_CACHE, PROFILE_CACHE, load_aids, profile_json
@@ -146,11 +147,18 @@ def plan_json(q):
         cut = _parse_cutoff(r["aid_stations"][i]["cutoff"]) if not last else None
         mid_clock = start + timedelta(seconds=(prev_dep + arr) / 2)
         km_mid = (s["start_km"] + s["end_km"]) / 2 * 1000
+        hr_model = pr.get("hr_model")
         pw = None
         if table.has_power:                      # moyenne de la puissance cible, pondérée par le temps de déplacement
             seg = slice(i0 + 1, i1 + 1)
             w = res["dt"][seg]
             pw = float((res["p"][seg] * w).sum() / w.sum()) if w.sum() > 0 else None
+        if hr_model and pw:      # FC attendue à la puissance cible de la section, au temps écoulé de son milieu (modèle personnel)
+            hr_mid = PRF.hr_predict(hr_model, pw, (prev_dep + arr) / 2 / 3600, pr["hrmax"])
+            band = hr_model.get("rmse_10min") or 0.0
+            hr_lo, hr_hi, hr_method = hr_mid - band, min(hr_mid + band, pr["hrmax"]), "modèle FC-puissance"
+        else:                    # repli sans puissance : interpolation entre l'effort de référence et les records de 30 min
+            hr_mid, hr_lo, hr_hi, hr_method = PL.hr_target(pct_mid, table, hr_cs), None, None, "interpolation simple"
         sections.append({
             "arrival_s": arr, "departure_s": dep,
             "power_w": pw, "power_pct_cp": pw / table.cp * 100 if pw else None,
@@ -160,7 +168,7 @@ def plan_json(q):
             "pace_min_km": (arr - prev_dep) / 60 / s["dist_km"],
             "arrival": PL.fmt_hm(arr), "clock": (start + timedelta(seconds=arr)).strftime("%H:%M"),
             "stop_min": 0 if last else stops[i],
-            "effort_pct": pct_mid, "hr_target": PL.hr_target(pct_mid, table, hr_cs),
+            "effort_pct": pct_mid, "hr_target": hr_mid, "hr_lo": hr_lo, "hr_hi": hr_hi, "hr_method": hr_method,
             "cutoff": r["aid_stations"][i]["cutoff"] if cut else None,
             "cutoff_margin_min": (cut - arr) / 60 if cut else None,
             "tech": float(np.mean(r["tech"][i0:i1 + 1])),
@@ -187,7 +195,7 @@ def plan_json(q):
         power["pct_cp"] = power["avg"] / table.cp * 100
     return {
         "course_name": r.get("name", "Parcours").replace("�", "é"),
-        "drift_info": drift_info,
+        "drift_info": drift_info, "hr_info": pr.get("hr_model"),
         "power": power,
         "params": {**{kk: vv for kk, vv in params.items() if kk != "start"}, "start": start.isoformat()},
         "recommended_pct": rec, "solved_pct": solved, "pct": pct,

@@ -203,7 +203,7 @@ def plan_pdf(plan, nut=None):
         frm = "Depart" if s["n"] == 1 else s["from"]
         r = [Paragraph(f"{_x(frm)} &gt; {_x(s['to'])}", cell), f"{s['start_km']:.1f}-{s['end_km']:.1f}", f"{s['dist_km']:.1f}",
              f"+{s['gain']:.0f} / -{s['loss']:.0f}", s["time"], _pace(s["pace_min_km"]) + "/km", s["arrival"], s["clock"],
-             f"{s['stop_min']:.0f} min" if s["stop_min"] else "-", f"{s['hr_target']:.0f} bpm" if s.get("hr_target") else "-"]
+             f"{s['stop_min']:.0f} min" if s["stop_min"] else "-", (f"{s['hr_target']:.0f} ({s['hr_lo']:.0f}-{s['hr_hi']:.0f})" if s.get("hr_lo") is not None else f"{s['hr_target']:.0f} bpm") if s.get("hr_target") else "-"]
         if pw:
             r.append(f"{s['power_w']:.0f} W ({s['power_pct_cp']:.0f} %)" if s.get("power_w") else "-")
         mg = f"{s['cutoff']} ({s['cutoff_margin_min'] / 60:.1f} h)" if s.get("cutoff") else "-"
