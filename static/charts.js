@@ -149,19 +149,185 @@
     }), CFG);
   }
   function critical(f) {
-    const durs = Object.keys(f.mean_max_gap_kmh).map(Number).sort((a, b) => a - b);
-    const cs = f.cs_kmh / 3.6, D = f.d_prime_m;
-    recordChart('mm_v', durs, durs.map(d => f.mean_max_gap_kmh[d]), durs.map(d => f.hr_at_best[d]), {
-      color: '#0f6b5c', unit: 'km/h', ytitle: 'vitesse équiv. plat (km/h)', crit: f.cs_kmh, critLabel: `CS<br>${fr(f.cs_kmh, 1)} km/h`,
-      model: t => (cs + D / t) * 3.6, hrmax: f.hrmax, yrange: [Math.min(...durs.map(d => f.mean_max_gap_kmh[d])) - 1.5, Math.max(...durs.map(d => f.mean_max_gap_kmh[d])) + 2],
-    });
-    if (f.cp_w) {
-      const pd = Object.keys(f.mean_max_power).map(Number).sort((a, b) => a - b);
-      recordChart('mm_p', pd, pd.map(d => f.mean_max_power[d]), pd.map(d => f.hr_at_best_power[d]), {
-        color: '#b54708', unit: 'W', ytitle: 'puissance (W)', crit: f.cp_w, critLabel: `CP<br>${fr(f.cp_w)} W`,
-        model: t => f.cp_w + f.w_prime_j / t, hrmax: f.hrmax, yrange: [Math.min(...pd.map(d => f.mean_max_power[d])) - 20, Math.max(...pd.map(d => f.mean_max_power[d])) + 25],
+    if (document.querySelector('#mm_v')) {
+      const durs = Object.keys(f.mean_max_gap_kmh).map(Number).sort((a, b) => a - b);
+      const cs = f.cs_kmh / 3.6, D = f.d_prime_m;
+      recordChart('mm_v', durs, durs.map(d => f.mean_max_gap_kmh[d]), durs.map(d => f.hr_at_best[d]), {
+        color: '#0f6b5c', unit: 'km/h', ytitle: 'vitesse équiv. plat (km/h)', crit: f.cs_kmh, critLabel: `CS<br>${fr(f.cs_kmh, 1)} km/h`,
+        model: t => (cs + D / t) * 3.6, hrmax: f.hrmax, yrange: [Math.min(...durs.map(d => f.mean_max_gap_kmh[d])) - 1.5, Math.max(...durs.map(d => f.mean_max_gap_kmh[d])) + 2],
       });
-    } else document.querySelector('#mm_p').innerHTML = '<p class="mute">Pas de données de puissance.</p>';
+    }
+    if (document.querySelector('#mm_p')) {
+      if (f.cp_w) {
+        const pd = Object.keys(f.mean_max_power).map(Number).sort((a, b) => a - b);
+        recordChart('mm_p', pd, pd.map(d => f.mean_max_power[d]), pd.map(d => f.hr_at_best_power[d]), {
+          color: '#b54708', unit: 'W', ytitle: 'puissance (W)', crit: f.cp_w, critLabel: `CP<br>${fr(f.cp_w)} W`,
+          model: t => f.cp_w + f.w_prime_j / t, hrmax: f.hrmax, yrange: [Math.min(...pd.map(d => f.mean_max_power[d])) - 20, Math.max(...pd.map(d => f.mean_max_power[d])) + 25],
+        });
+        const extra = [];
+        if (f.mean_max_power_flat && Object.keys(f.mean_max_power_flat).length) {
+          const fd = Object.keys(f.mean_max_power_flat).map(Number).sort((a, b) => a - b);
+          extra.push({ x: fd.map(d => d / 60), y: fd.map(d => f.mean_max_power_flat[d]), xaxis: 'x', yaxis: 'y', mode: 'lines+markers', name: `Plat ±3 %${f.cp_flat_w ? ' (CP ' + fr(f.cp_flat_w) + ' W)' : ''}`, line: { color: C.blue, width: 1.6, dash: 'dash' }, marker: { size: 7, color: C.blue }, hovertemplate: '%{x:.0f} min<br>%{y:.0f} W<extra>Plat</extra>' });
+        }
+        if (f.mean_max_power_uphill && Object.keys(f.mean_max_power_uphill).length) {
+          const ud = Object.keys(f.mean_max_power_uphill).map(Number).sort((a, b) => a - b);
+          extra.push({ x: ud.map(d => d / 60), y: ud.map(d => f.mean_max_power_uphill[d]), xaxis: 'x', yaxis: 'y', mode: 'lines+markers', name: `Côte >8 %${f.cp_uphill_w ? ' (CP ' + fr(f.cp_uphill_w) + ' W)' : ''}`, line: { color: C.red, width: 1.6, dash: 'dash' }, marker: { size: 7, color: C.red }, hovertemplate: '%{x:.0f} min<br>%{y:.0f} W<extra>Côte &gt;8 %</extra>' });
+        }
+        if (extra.length) {
+          Plotly.addTraces('mm_p', extra);
+          Plotly.relayout('mm_p', { showlegend: true, legend: { orientation: 'h', y: 1.13, x: 0, font: { size: 11, color: theme().mute } } });
+        }
+      } else document.querySelector('#mm_p').innerHTML = '<p class="mute">Pas de données de puissance.</p>';
+    }
+    if (document.querySelector('#mm_vam')) {
+      if (f.vam_crit_mh && f.mean_max_vam_mh && Object.keys(f.mean_max_vam_mh).length) {
+        const vd = Object.keys(f.mean_max_vam_mh).map(Number).sort((a, b) => a - b);
+        const vam_s = f.vam_crit_mh / 3600, Dp = f.vam_dprime_m || 0;
+        const vals = vd.map(d => f.mean_max_vam_mh[d]);
+        recordChart('mm_vam', vd, vals, vd.map(d => f.hr_at_best_vam[d]), {
+          color: '#6941c6', unit: 'm/h', ytitle: 'VAM >8 % (m/h)', crit: f.vam_crit_mh, critLabel: `VAM crit.<br>${fr(f.vam_crit_mh)} m/h`,
+          model: t => (vam_s + Dp / t) * 3600, hrmax: f.hrmax, yrange: [Math.min(...vals) - 100, Math.max(...vals) + 150],
+        });
+      } else {
+        document.querySelector('#mm_vam').innerHTML = '<p class="mute">Pas assez d\'efforts en côte &gt;8 % pour modéliser la VAM critique.</p>';
+      }
+    }
+  }
+
+  function runnerCard(f) {
+    const el = document.querySelector('#radar');
+    const dims = f.matrix && f.matrix.dimensions;
+    if (!el || !dims) return;
+    const t = theme();
+    const labels = dims.map(c => c.label);
+    const scores = dims.map(c => c.score == null ? 0 : c.score);
+    const texts = dims.map(c => `<b>${c.label}</b> : ${c.score == null ? '–' : fr(c.score, 0) + ' / 100'}<br>${c.summary}<br><span style="color:${t.mute}">Barème : ${c.scale}</span>`);
+    Plotly.react(el, [{
+      type: 'scatterpolar',
+      r: [...scores, scores[0]],
+      theta: [...labels, labels[0]],
+      fill: 'toself',
+      fillcolor: rgba(t.acc || '#0f6b5c', 0.22),
+      line: { color: t.acc || '#0f6b5c', width: 2.5 },
+      marker: { size: 7, color: t.acc || '#0f6b5c' },
+      text: [...texts, texts[0]],
+      hoverinfo: 'text',
+    }], layout({
+      margin: { l: 56, r: 56, t: 32, b: 32 },
+      polar: {
+        bgcolor: 'rgba(0,0,0,0)',
+        radialaxis: { visible: true, range: [0, 100], tickvals: [25, 50, 75, 100], tickfont: { size: 10, color: t.mute }, gridcolor: t.line, linecolor: t.line },
+        angularaxis: { tickfont: { size: 12, color: t.ink }, gridcolor: t.line, linecolor: t.line },
+      },
+    }), CFG);
+  }
+
+  function bandCurve(div, rows, xKey, o) {
+    const el = document.querySelector('#' + div);
+    if (!el || !rows || !rows.length) { if (el) el.innerHTML = '<p class="mute">Données insuffisantes.</p>'; return; }
+    const x = rows.map(r => r[xKey]);
+    const tr = [
+      { x, y: rows.map(r => r.p75), mode: 'lines', line: { width: 0 }, hoverinfo: 'skip', showlegend: false },
+      { x, y: rows.map(r => r.p25), mode: 'lines', fill: 'tonexty', fillcolor: rgba(o.color, 0.18), line: { width: 0 }, name: 'P25–P75', hoverinfo: 'skip' },
+      { x, y: rows.map(r => r.p50), mode: 'lines+markers', line: { color: o.color, width: 2.5 }, marker: { size: 6, color: o.color },
+        name: 'Médiane (P50)', text: rows.map(r => `<b>${o.xFmt(r[xKey])}</b><br>P50 : ${fr(r.p50, 0)} ${o.unit}<br>P25–P75 : ${fr(r.p25, 0)}–${fr(r.p75, 0)} ${o.unit}<br>${r.n} fenêtres`),
+        hoverinfo: 'text' },
+    ];
+    Plotly.react(div, tr, layout({
+      margin: { l: 58, r: 20, t: 20, b: 48 }, showlegend: true, legend: { orientation: 'h', y: 1.12, x: 0, font: { size: 11, color: theme().mute } },
+      xaxis: axis({ title: o.xtitle }), yaxis: axis({ title: o.ytitle }),
+    }), CFG);
+  }
+
+  function segmentsBar(div, segs, key, color) {
+    const el = document.querySelector('#' + div);
+    if (!el || !segs) return;
+    const vals = segs[key];
+    Plotly.react(div, [{
+      x: segs.buckets.map(b => b + ' min'), y: vals, type: 'bar', marker: { color }, width: 0.55,
+      text: vals.map(v => String(v)), textposition: 'outside', cliponaxis: false,
+      hovertemplate: '%{x} : %{y} segments<extra></extra>',
+    }], layout({
+      margin: { l: 48, r: 16, t: 28, b: 44 },
+      xaxis: axis({ title: 'Durée continue (12 dernières semaines)', showgrid: false }),
+      yaxis: axis({ title: 'Segments', range: [0, Math.max(5, ...vals) * 1.2] }),
+    }), CFG);
+  }
+
+  function weeklyElev(div, wk, dir, mode) {
+    const el = document.querySelector('#' + div);
+    if (!el || !wk || !wk.weeks.length) { if (el) el.innerHTML = '<p class="mute">Aucune donnée hebdomadaire.</p>'; return; }
+    const labels = dir === 'up' ? wk.up_labels : wk.dn_labels;
+    const mat = wk[(dir === 'up' ? 'up_' : 'dn_') + (mode === 'min' ? 'min' : 'm')];
+    const cols = dir === 'up'
+      ? ['#fedf89', '#fec84b', '#fdb022', '#f79009', '#f04438', '#d92d20', '#912018']
+      : ['#b2ddff', '#84caff', '#53b1fd', '#2e90fa', '#1570ef', '#1849a9'];
+    const unit = mode === 'min' ? 'min' : 'm';
+    const tr = labels.map((lab, i) => ({
+      x: wk.weeks, y: mat[i], type: 'bar', name: lab, marker: { color: cols[i % cols.length] },
+      hovertemplate: `Semaine %{x}<br>${lab} : %{y:.0f} ${unit}<extra></extra>`,
+    }));
+    Plotly.react(div, tr, layout({
+      barmode: 'stack', showlegend: true, legend: { orientation: 'h', y: 1.15, x: 0, font: { size: 11, color: theme().mute } },
+      margin: { l: 58, r: 16, t: 32, b: 48 },
+      xaxis: axis({ title: 'Semaine', showgrid: false }),
+      yaxis: axis({ title: mode === 'min' ? 'Temps (min)' : (dir === 'up' ? 'Dénivelé positif (m)' : 'Dénivelé négatif (m)') }),
+    }), CFG);
+  }
+
+  function longestRuns(div, sessions) {
+    const el = document.querySelector('#' + div);
+    if (!el || !sessions || !sessions.length) return;
+    const top = sessions.slice().sort((a, b) => b.dur_h - a.dur_h).slice(0, 10).reverse();
+    const labs = top.map(s => new Date(s.start * 1000).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: '2-digit' }) + ` · ${fr(s.dist_km, 1)} km`);
+    Plotly.react(div, [{
+      x: top.map(s => s.dur_h), y: labs, type: 'bar', orientation: 'h', marker: { color: theme().acc },
+      text: top.map(s => `${hm(s.dur_h)} (+${s.gain} m)`), textposition: 'outside', cliponaxis: false,
+      hovertemplate: '%{y}<br>%{x:.2f} h<extra></extra>',
+    }], layout({
+      margin: { l: 145, r: 85, t: 16, b: 44 },
+      xaxis: axis({ title: 'Durée (h)', range: [0, Math.max(...top.map(s => s.dur_h)) * 1.25] }),
+      yaxis: axis({ showgrid: false, ticks: '' }),
+    }), CFG);
+  }
+
+  function loadBlocks(div, blocks) {
+    const el = document.querySelector('#' + div);
+    if (!el || !blocks || !blocks.length) return;
+    const t = theme();
+    Plotly.react(div, [{
+      x: blocks.map(b => b.label), y: blocks.map(b => b.km), type: 'bar',
+      marker: { color: blocks.map((_, i) => i === blocks.length - 1 ? t.acc : rgba('#667085', 0.45)) },
+      text: blocks.map(b => `<b>${fr(b.km, 0)} km</b><br>+${b.gain} m`), textposition: 'outside', cliponaxis: false,
+      hovertemplate: '%{x}<br>%{y:.1f} km<extra></extra>',
+    }], layout({
+      margin: { l: 52, r: 16, t: 36, b: 48 },
+      xaxis: axis({ showgrid: false }), yaxis: axis({ title: 'Distance (km)', range: [0, Math.max(10, ...blocks.map(b => b.km)) * 1.25] }),
+    }), CFG);
+  }
+
+  function hrZonesChart(div, zones, threeZones) {
+    const el = document.querySelector('#' + div);
+    if (!el || !zones || !zones.length) return;
+    let items = zones;
+    if (threeZones) {
+      const sum = idx => idx.reduce((a, i) => ({ h: a.h + zones[i].hours, p: a.p + zones[i].pct }), { h: 0, p: 0 });
+      const z12 = sum([0, 1]), z34 = sum([2, 3]), z5 = sum([4]);
+      items = [
+        { label: 'Z1–Z2 Aérobie', hours: z12.h, pct: z12.p },
+        { label: 'Z3–Z4 Seuil / Tempo', hours: z34.h, pct: z34.p },
+        { label: 'Z5 Intense', hours: z5.h, pct: z5.p },
+      ];
+    }
+    const cols = threeZones ? ['#12b76a', '#f79009', '#d92d20'] : ['#84caff', '#12b76a', '#fdb022', '#f79009', '#d92d20'];
+    Plotly.react(div, [{
+      x: items.map(z => z.label), y: items.map(z => z.hours), type: 'bar', marker: { color: cols },
+      text: items.map(z => `<b>${fr(z.hours, 1)} h</b><br>${fr(z.pct, 0)} %`), textposition: 'outside', cliponaxis: false,
+      hovertemplate: '%{x}<br>%{y:.1f} h<extra></extra>',
+    }], layout({
+      margin: { l: 52, r: 16, t: 36, b: 48 },
+      xaxis: axis({ showgrid: false }), yaxis: axis({ title: 'Heures', range: [0, Math.max(1, ...items.map(z => z.hours)) * 1.25] }),
+    }), CFG);
   }
 
   /* ---------- 5. Durabilité : pente Theil-Sen par sortie (forest plot) ---------- */
@@ -240,5 +406,5 @@
     }), CFG);
   }
 
-  window.Charts = { profile, classes, slopeSpeed, critical, durability, plan, fr, hm, pace };
+  window.Charts = { profile, classes, slopeSpeed, critical, durability, plan, runnerCard, bandCurve, segmentsBar, weeklyElev, longestRuns, loadBlocks, hrZonesChart, fr, hm, pace };
 })();

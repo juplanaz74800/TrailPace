@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from trailpace import export, jobs, manage, nutrition, planservice, service, store
+from trailpace import export, intervals, jobs, manage, nutrition, planservice, service, store
 from trailpace.fit_import import list_files
 
 app = FastAPI(title="Trailpace")
@@ -203,6 +203,25 @@ def recompute():
 @app.delete("/api/archive")
 def delete_archive():
     manage.clear_archive()
+    return {"ok": True}
+
+
+@app.post("/api/intervals/sync")
+async def intervals_sync(request: Request):
+    body = await request.json()
+    athlete_id = str(body.get("athlete_id") or "0").strip()
+    api_key = str(body.get("api_key") or "").strip()
+    days = int(body.get("days", 365))
+    replace = bool(body.get("replace", False))
+    if not api_key and not intervals.load_config().get("api_key"):
+        raise HTTPException(400, "Renseigne ta clé API Intervals.icu.")
+    started = jobs.start("profile", lambda rep: manage.prepare_intervals(athlete_id, api_key, days, replace, rep))
+    return {"started": started}
+
+
+@app.delete("/api/intervals")
+def intervals_disconnect():
+    intervals.clear_config()
     return {"ok": True}
 
 

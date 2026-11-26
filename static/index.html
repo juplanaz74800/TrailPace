@@ -66,6 +66,15 @@ details summary{cursor:pointer;color:var(--acc);font-size:13.5px;margin:6px 0}
 .ctl label{cursor:pointer}.ctl label:has(input:disabled){opacity:.5;cursor:not-allowed}
 .legend{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--mute);font-size:12px}
 .legend i{display:inline-block;width:160px;height:10px;border-radius:5px}
+.mnav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.mnav button{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+.mnav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.dimgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(175px,1fr))}
+.dimcard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;background:var(--bg);transition:.15s}
+.dimcard:hover{border-color:var(--acc)}
+.cal28{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin:8px 0}
+.cal28 i{display:block;height:18px;border-radius:4px;background:var(--line)}
+.cal28 i.run{background:var(--acc);opacity:.55}.cal28 i.hard{background:var(--acc)}
 </style>
 </head>
 <body>
@@ -81,10 +90,25 @@ details summary{cursor:pointer;color:var(--acc);font-size:13.5px;margin:6px 0}
         <p class="mute">Trace avec altitude. Les waypoints « Ravitaillement » et « Barrière horaire » sont reconnus automatiquement.</p></div>
       <div id="gpx_state"></div>
     </div>
-    <div class="card"><h2>2 · Archive d'activités</h2>
+    <div class="card"><h2>2 · Activités (archive ou Intervals.icu)</h2>
       <div class="drop" id="drop_arc"><b>Glisse ici ton archive .zip</b> (export Strava, Garmin, Coros…)<br><span class="mute">ou des fichiers .fit / .gpx / .tcx — </span><label class="btn">Parcourir<input type="file" id="in_arc" multiple accept=".zip,.fit,.gpx,.tcx,.gz" hidden></label>
         <p class="mute">Il faut au moins 5 sorties de course à pied avec GPS et FC. Plus il y a de sorties (surtout des sorties longues), plus le profil est fiable.</p></div>
       <label class="chk"><input type="checkbox" id="arc_replace"> Remplacer l'archive existante (sinon les fichiers sont ajoutés)</label>
+      <div id="icu_box" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+          <b>Synchroniser avec Intervals.icu</b><span id="icu_badge" class="mute"></span>
+        </div>
+        <div class="form" style="margin:8px 0">
+          <label>Athlete ID<input type="text" id="icu_id" value="0" placeholder="0 ou i12345"><small>« 0 » pour ton propre compte, ou ton ID (iXXXXXX)</small></label>
+          <label>Clé API (Settings &gt; Developer)<input type="password" id="icu_key" placeholder="Clé API Intervals.icu"><small id="icu_key_hint">Stockée uniquement en local dans data/</small></label>
+          <label>Période à importer<select id="icu_days" class="sel"><option value="180">6 derniers mois</option><option value="365" selected>12 derniers mois</option><option value="730">2 dernières années</option><option value="0">Tout l'historique</option></select></label>
+        </div>
+        <div class="row2">
+          <button class="btn" id="b_icu_sync" type="button">Synchroniser Intervals.icu</button>
+          <button class="btn sec hide" id="b_icu_del" type="button">Déconnecter</button>
+          <span id="icu_msg" class="mute"></span>
+        </div>
+      </div>
       <div id="arc_state"></div>
     </div>
   </div>
@@ -222,42 +246,115 @@ J('/api/course').then(c=>{
 }).catch(e=>missing('#course',e));
 
 
-function renderCP(f){
+function renderCP(f, showV=true, showP=true, showVam=true){
   const pace=Charts.pace, fmt1=(x,n=0)=>Charts.fr(x,n);
   const durs=Object.keys(f.mean_max_gap_kmh).map(Number).sort((a,b)=>a-b), fit=[180,300,600,1200,1800];
   const cp=f.cp_w, W=f.w_prime_j, hrcs=f.hr_at_best['1800']||f.hr_at_best['1200'];
-  document.querySelector('#cp_kpis').innerHTML=kp(fmt1(f.cs_kmh,1)+' km/h','CS · '+pace(60/f.cs_kmh*1)+'/km équiv. plat')+kp(fmt1(f.d_prime_m)+' m',"D' (réserve anaérobie)")
-    +(cp?kp(fmt1(cp)+' W','CP · puissance critique')+kp(fmt1(W/1000,1)+' kJ',"W'"):'')+kp(fmt1(hrcs)+' bpm','FC à CS (meilleur 20–30 min)')
-    +kp(fmt1(100*hrcs/f.hrmax)+' %','de la FCmax estimée ('+fmt1(f.hrmax)+')');
-  Charts.critical(f);
-  let t='<tr><th>Durée</th><th>Vitesse équiv. plat</th><th>Allure équiv.</th><th>% CS</th><th>Puissance</th><th>% CP</th><th>FC (vitesse)</th><th>FC (puissance)</th></tr>';
-  durs.forEach(d=>{const v=f.mean_max_gap_kmh[d], p=f.mean_max_power[d], inFit=fit.includes(d);
-    t+=`<tr class="${inFit?'':'dim'}"><td>${d<3600?d/60+' min':d/3600+' h'}${inFit?' ●':''}</td><td>${fmt1(v,1)} km/h</td><td>${pace(60/v)}/km</td><td>${fmt1(100*v/f.cs_kmh)} %</td><td>${p?fmt1(p)+' W':'–'}</td><td>${p&&cp?fmt1(100*p/cp)+' %':'–'}</td><td>${fmt1(f.hr_at_best[d])}</td><td>${fmt1(f.hr_at_best_power[d])}</td></tr>`;});
-  document.querySelector('#cp_table').innerHTML=t+'<tr><td colspan="8" class="mute">● = durée utilisée pour ajuster le modèle (3, 5, 10, 20, 30 min).</td></tr>';
+  const cpDiff=(f.cp_flat_w&&f.cp_uphill_w)?(f.cp_uphill_w-f.cp_flat_w):null;
+  if(document.querySelector('#cp_kpis')) document.querySelector('#cp_kpis').innerHTML=kp(fmt1(f.cs_kmh,1)+' km/h','CS · '+pace(60/f.cs_kmh)+'/km équiv. plat')+kp(fmt1(f.d_prime_m)+' m',"D' (réserve anaérobie)")
+    +(cp?kp(fmt1(cp)+' W','CP · puissance critique')+kp(fmt1(W/1000,1)+' kJ',"W'"):'')
+    +(f.cp_flat_w?kp(fmt1(f.cp_flat_w)+' W','CP à plat (±3 %)'):'')
+    +(f.cp_uphill_w?kp(fmt1(f.cp_uphill_w)+' W','CP en côte (>8 %)'+(cpDiff!=null?` · ${(cpDiff>=0?'+':'')+fmt1(cpDiff)} W (${(cpDiff>=0?'+':'')+fmt1(100*cpDiff/f.cp_flat_w)} %)`:'')):'')
+    +kp(fmt1(hrcs)+' bpm','FC à CS (meilleur 20–30 min)');
+  if(showV||showP||showVam) Charts.critical(f);
+  if(document.querySelector('#cp_table')){
+    let t='<tr><th>Durée</th><th>Vitesse équiv. plat</th><th>Allure équiv.</th><th>% CS</th><th>VAM &gt;8 %</th><th>Puissance</th><th>CP plat</th><th>CP côte</th><th>FC (vitesse)</th></tr>';
+    durs.forEach(d=>{const v=f.mean_max_gap_kmh[d], p=f.mean_max_power[d], vm=f.mean_max_vam_mh&&f.mean_max_vam_mh[d], pf=f.mean_max_power_flat&&f.mean_max_power_flat[d], pu=f.mean_max_power_uphill&&f.mean_max_power_uphill[d], inFit=fit.includes(d);
+      t+=`<tr class="${inFit?'':'dim'}"><td>${d<3600?d/60+' min':d/3600+' h'}${inFit?' ●':''}</td><td>${fmt1(v,1)} km/h</td><td>${pace(60/v)}/km</td><td>${fmt1(100*v/f.cs_kmh)} %</td><td>${vm?fmt1(vm)+' m/h':'–'}</td><td>${p?fmt1(p)+' W':'–'}</td><td>${pf?fmt1(pf)+' W':'–'}</td><td>${pu?fmt1(pu)+' W':'–'}</td><td>${fmt1(f.hr_at_best[d])}</td></tr>`;});
+    document.querySelector('#cp_table').innerHTML=t+'<tr><td colspan="9" class="mute">● = durée utilisée pour ajuster le modèle (3, 5, 10, 20, 30 min).</td></tr>';
+  }
 }
 
 J('/api/profile').then(f=>{
-  const d=f.durability||{};
-  let h=`<div class="grid">${kp(f.n_runs,'sorties running analysées')}${kp(fmt(f.span_days),"jours d'historique")}${kp(fmt(f.longest_h,1)+' h','sortie la plus longue')}${kp(fmt(f.hrmax),'FCmax estimée (bpm)')}${kp(fmt(f.cs_kmh,1)+' km/h','Vitesse critique (équiv. plat)')}${f.cp_w?kp(fmt(f.cp_w)+' W','Puissance critique'):''}</div>
-  <div class="card"><h2>Vitesse par type de pente (effort sous-maximal, 70–90 % FCmax)</h2>
-  <div id="sl" style="height:300px"></div>
-  <table><tr><th>Pente</th><th>Temps</th><th>Vitesse</th><th>Attendu*</th><th>Indice</th><th>FC</th><th>VAM</th><th>Puissance</th></tr>`;
-  f.grade_profile.forEach(r=>{ if(r.speed_kmh==null){h+=`<tr><td>${r.label}</td><td colspan="7" class="mute">données insuffisantes</td></tr>`;return;}
-    const cl=r.index_rel>1.05?'good':r.index_rel<0.9?'bad':'';
-    h+=`<tr><td>${r.label}</td><td>${fmt(r.n_min)} min</td><td>${fmt(r.speed_kmh,1)} km/h</td><td>${fmt(r.expected_kmh,1)}</td><td class="${cl}">${fmt(r.index_rel,2)}</td><td>${fmt(r.hr)}</td><td>${r.vam?fmt(r.vam)+' m/h':'–'}</td><td>${r.power?fmt(r.power)+' W':'–'}</td></tr>`;});
-  h+=`</table><p class="mute">*Attendu = vitesse prédite par le modèle énergétique de Minetti (2002) à effort constant à partir de ta vitesse sur le plat. Indice relatif &gt;1 : point fort ; &lt;1 : point faible. En descente, la vitesse est limitée par la technique et le freinage plutôt que par l'effort : l'indice mesure surtout ta prise de risque.</p></div>
-  <div class="card"><h2>Vitesse critique (CS) et puissance critique (CP)</h2>
-  <div class="grid" id="cp_kpis"></div>
-  <div class="two"><div><h3>Vitesse critique</h3><div id="mm_v" style="height:400px"></div></div><div><h3>Puissance critique</h3><div id="mm_p" style="height:400px"></div></div></div>
-  <table id="cp_table"></table>
-  <p class="mute">Points = tes meilleurs efforts (moyenne maximale sur la durée) ; ligne pointillée = modèle à deux paramètres ajusté sur 3 à 30 min (vitesse = CS + D'/t ; puissance = CP + W'/t). Losanges = FC moyenne pendant le meilleur effort. La FC sur les efforts courts est sous-estimée (elle monte avec un retard de 1 à 2 min). Ce sont des records d'entraînement, pas des tests : CS et CP sont probablement sous-estimées.</p></div>
-  <div class="card"><h2>Durabilité (pente Theil-Sen de l'efficience vitesse/FC)</h2>`;
-  if(d.pooled_pct_per_h!=null) h+=`<p><b>${fmt(d.pooled_pct_per_h,1)} %/h</b> (IC ${fmt(d.pooled_lo,1)} à ${fmt(d.pooled_hi,1)}) en regroupant ${d.pooled_blocks} blocs de ${d.n} sorties longues. Médiane par sortie : ${fmt(d.median_pct_per_h,1)} %/h.</p>`;
-  h+=`<div id="dur" style="height:${60+40*(f.durability_runs.length+1)}px"></div><details><summary>Détail par sortie</summary><table><tr><th>Sortie</th><th>Durée</th><th>Blocs</th><th>Pente %/h</th><th>IC 95 %</th></tr>`;
-  f.durability_runs.forEach(r=>h+=`<tr><td>${r.file.slice(0,38)}</td><td>${fmt(r.dur_h,1)} h</td><td>${r.n_blocks}</td><td>${fmt(r.pct_per_h,1)}</td><td>${fmt(r.ci_lo,0)} à ${fmt(r.ci_hi,0)}</td></tr>`);
-  h+=`</table></details><p class="note">Ta plus longue sortie fait ${fmt(f.longest_h,1)} h : la durabilité sur 10 h et plus ne peut pas être mesurée avec cet historique. L'app extrapolera avec des valeurs de la littérature, clairement signalées.</p></div>`;
-  $('#profil').innerHTML=h;
-  Charts.slopeSpeed(f); Charts.durability(f); renderCP(f);
+  const m=f.matrix||{dimensions:[]}, dims=m.dimensions||[], d=f.durability||{}, rs=f.resilience||{};
+  const dimByKey=Object.fromEntries(dims.map(x=>[x.key,x]));
+  let activeDim='overview';
+  const navOrder=['overview','endurance','montee','descente','vitesse','resilience','physiologie'];
+
+  function pager(cur){
+    const i=navOrder.indexOf(cur);
+    const prev=i>1?dimByKey[navOrder[i-1]]:null, next=i<navOrder.length-1?dimByKey[navOrder[i+1]]:null;
+    return `<div class="row2" style="justify-content:space-between;margin-top:14px">${prev?`<button class="btn sec" data-dim="${prev.key}">← ${prev.label} (${fmt(prev.score,0)})</button>`:'<span></span>'}${next?`<button class="btn sec" data-dim="${next.key}">${next.label} (${fmt(next.score,0)}) →</button>`:'<span></span>'}</div>`;
+  }
+
+  function renderDim(k){
+    activeDim=k;
+    const nav=`<div class="mnav"><button data-dim="overview" class="${k==='overview'?'on':''}">Ma matrice</button>${dims.map(x=>`<button data-dim="${x.key}" class="${k===x.key?'on':''}">${x.label} <b>${x.score!=null?fmt(x.score,0):'–'}</b></button>`).join('')}</div>`;
+    let body='';
+    if(k==='overview'){
+      body=`<div class="grid">${kp(m.global_score!=null?fmt(m.global_score,0)+' / 100':'–','Score global · '+m.archetype)}${kp(f.n_runs,'sorties analysées')}${kp(fmt(f.span_days),"jours d'historique")}${kp(fmt(f.longest_h,1)+' h','sortie la plus longue')}${kp(fmt(f.cs_kmh,1)+' km/h','CS (équiv. plat)')}${f.vam_crit_mh?kp(fmt(f.vam_crit_mh)+' m/h','VAM critique (>8 %)'):''}</div>
+      <div class="card"><h2>Ma matrice · ${m.archetype}</h2><p class="mute">${m.archetype_desc}</p>
+      <div class="two2"><div id="radar" style="height:340px"></div>
+      <div class="dimgrid">${dims.map(c=>`<div class="dimcard" data-dim="${c.key}"><div style="display:flex;justify-content:space-between"><b>${c.label}</b><b style="color:var(--acc)">${c.score!=null?fmt(c.score,0)+' / 100':'–'}</b></div><div style="font-size:13px;margin:4px 0">${c.summary}</div><div class="mute" style="font-size:12px">${c.vs_profile}</div></div>`).join('')}</div></div>
+      <p class="mute" style="margin-top:8px">Clique sur une dimension pour ouvrir son analyse détaillée (courbes P25–P75, volumes hebdomadaires et lecture rapide).</p></div>`;
+    } else if(k==='montee'){
+      const x=dimByKey.montee||{};
+      body=`<div class="card"><h2>Montée · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}.</p><p class="mute">Barème : ${x.scale}.</p></div>
+      <div class="card"><h2>VAM selon la pente (médiane P50 et bande P25–P75)</h2><div id="vam_band" style="height:320px"></div></div>
+      <div class="two2"><div class="card"><h2>Montées continues par durée (12 dernières sem.)</h2><div id="seg_up" style="height:280px"></div></div>
+      <div class="card"><h2>VAM critique (&gt; 8 %)</h2><div id="mm_vam" style="height:280px"></div></div></div>
+      <div class="card"><h2>D+ hebdomadaire par classe de pente</h2><div class="ctl"><span>Ordonnée :</span><label><input type="radio" name="wup" value="m" checked> D+ (m)</label><label><input type="radio" name="wup" value="min"> Temps (min)</label></div><div id="wk_up" style="height:320px"></div></div>`+pager(k);
+    } else if(k==='descente'){
+      const x=dimByKey.descente||{};
+      body=`<div class="card"><h2>Descente · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}.</p><p class="mute">Barème : ${x.scale}.</p></div>
+      <div class="card"><h2>VDM selon la pente (médiane P50 et bande P25–P75)</h2><div id="vdm_band" style="height:320px"></div></div>
+      <div class="card"><h2>Descentes continues par durée (12 dernières sem.)</h2><div id="seg_dn" style="height:280px"></div></div>
+      <div class="card"><h2>D− hebdomadaire par classe de pente</h2><div class="ctl"><span>Ordonnée :</span><label><input type="radio" name="wdn" value="m" checked> D− (m)</label><label><input type="radio" name="wdn" value="min"> Temps (min)</label></div><div id="wk_dn" style="height:320px"></div></div>`+pager(k);
+    } else if(k==='endurance'){
+      const x=dimByKey.endurance||{};
+      body=`<div class="card"><h2>Endurance · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}.</p><p class="mute">Barème : ${x.scale}.</p></div>
+      <div class="card"><h2>Tenue de l'effort selon la durée (dérive Theil-Sen)</h2>${d.pooled_pct_per_h!=null?`<p><b>${fmt(d.pooled_pct_per_h,1)} %/h</b> (IC ${fmt(d.pooled_lo,1)} à ${fmt(d.pooled_hi,1)}) sur ${d.n} sorties longues (${d.pooled_blocks} blocs).</p>`:''}<div id="dur" style="height:${60+40*(f.durability_runs.length+1)}px"></div></div>
+      <div class="card"><h2>Vos sorties les plus longues</h2><div id="long_runs" style="height:320px"></div></div>`+pager(k);
+    } else if(k==='vitesse'){
+      const x=dimByKey.vitesse||{};
+      body=`<div class="card"><h2>Vitesse · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}.</p><p class="mute">Barème : ${x.scale}.</p></div>
+      <div class="card"><h2>Records et modèles critiques (CS · CP plat vs côte &gt;8 % · VAM)</h2><div class="grid" id="cp_kpis"></div>
+      <div class="two"><div><h3>Vitesse critique (1 min – 2 h)</h3><div id="mm_v" style="height:380px"></div></div><div><h3>Puissance critique (globale, plat ±3 %, côte &gt;8 %)</h3><div id="mm_p" style="height:380px"></div></div></div>
+      <div id="mm_vam" class="hide"></div><table id="cp_table"></table></div>`+pager(k);
+    } else if(k==='resilience'){
+      const x=dimByKey.resilience||{};
+      const cal=(rs.calendar_28d||[]).map(c=>`<i class="${c.status}" title="${c.date} : ${c.status}"></i>`).join('');
+      body=`<div class="card"><h2>Résilience · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}.</p><p class="mute">Barème : ${x.scale}.</p></div>
+      <div class="grid">${kp(fmt(rs.recent_km,0)+' km','4 dernières sem. (+'+rs.recent_gain+' m)')}${kp(rs.streak_weeks+' sem.','série active en cours')}${kp(fmt(rs.active_weeks_pct,0)+' %','semaines actives ('+rs.active_weeks+'/'+rs.total_weeks+')')}${kp(rs.this_week_runs+' · '+fmt(rs.this_week_km,1)+' km','cette semaine')}</div>
+      <div class="two2"><div class="card"><h2>Charge récente vs 4 fenêtres précédentes (28 j)</h2><div id="load_blk" style="height:280px"></div></div>
+      <div class="card"><h2>Calendrier des 28 derniers jours</h2><div class="cal28">${cal}</div><p class="mute">Foncé : sortie longue / soutenue (≥ 1h15, ≥ 15 km ou ≥ 500 m D+). Clair : sortie standard. Gris : repos.</p></div></div>
+      <div class="card"><h2>Durabilité observée par sortie longue</h2><div id="dur" style="height:${60+40*(f.durability_runs.length+1)}px"></div></div>`+pager(k);
+    } else if(k==='physiologie'){
+      const x=dimByKey.physiologie||{};
+      body=`<div class="card"><h2>Physiologie · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}. FCmax estimée : ${fmt(f.hrmax)} bpm (couverture FC ${fmt(f.hr_coverage_pct,0)} %).</p><p class="mute">Barème : ${x.scale}.</p></div>
+      <div class="two2"><div class="card"><h2>Coût cardiaque de l'allure (GAP vs FC P25–P75)</h2><div id="hr_cost" style="height:320px"></div></div>
+      <div class="card"><h2>Temps dans les zones cardiaques (Karvonen · ${fmt(f.total_hr_h,0)} h)</h2><div class="ctl"><label><input type="radio" name="hz" value="5" checked> 5 zones</label><label><input type="radio" name="hz" value="3"> 3 zones</label></div><div id="hr_zones" style="height:290px"></div></div></div>
+      <div class="card"><h2>Vitesse par type de pente (effort 70–90 % FCmax)</h2><div id="sl" style="height:300px"></div></div>`+pager(k);
+    }
+
+    $('#profil').innerHTML=nav+body;
+    $('#profil').querySelectorAll('[data-dim]').forEach(el=>el.onclick=()=>renderDim(el.dataset.dim));
+
+    if(k==='overview') Charts.runnerCard(f);
+    if(k==='montee'){
+      Charts.bandCurve('vam_band', f.vam_curve, 'grade', {color:'#0f6b5c', unit:'m/h', xtitle:'Pente (%)', ytitle:'VAM (m/h)', xFmt:g=>`Pente ${g} %`});
+      Charts.segmentsBar('seg_up', f.continuous_segments, 'uphill', '#0f6b5c');
+      Charts.weeklyElev('wk_up', f.weekly_elevation, 'up', 'm');
+      document.querySelectorAll('input[name=wup]').forEach(r=>r.onchange=()=>Charts.weeklyElev('wk_up', f.weekly_elevation, 'up', r.value));
+      if(f.vam_crit_mh && f.mean_max_vam_mh){ const vd=Object.keys(f.mean_max_vam_mh).map(Number).sort((a,b)=>a-b); Charts.critical(f); }
+    }
+    if(k==='descente'){
+      Charts.bandCurve('vdm_band', f.vdm_curve, 'grade', {color:'#2e90fa', unit:'m/h', xtitle:'Pente (%)', ytitle:'VDM (m/h)', xFmt:g=>`Pente ${g} %`});
+      Charts.segmentsBar('seg_dn', f.continuous_segments, 'downhill', '#2e90fa');
+      Charts.weeklyElev('wk_dn', f.weekly_elevation, 'dn', 'm');
+      document.querySelectorAll('input[name=wdn]').forEach(r=>r.onchange=()=>Charts.weeklyElev('wk_dn', f.weekly_elevation, 'dn', r.value));
+    }
+    if(k==='endurance'){ Charts.durability(f); Charts.longestRuns('long_runs', f.sessions); }
+    if(k==='vitesse'){ renderCP(f); }
+    if(k==='resilience'){ Charts.loadBlocks('load_blk', rs.load_blocks); Charts.durability(f); }
+    if(k==='physiologie'){
+      Charts.bandCurve('hr_cost', f.hr_cost, 'speed_kmh', {color:'#d92d20', unit:'bpm', xtitle:'Vitesse équiv. plat (km/h)', ytitle:'FC (bpm)', xFmt:s=>`${Charts.fr(s,1)} km/h (${Charts.pace(60/s)}/km)`});
+      Charts.hrZonesChart('hr_zones', f.hr_zones, false);
+      document.querySelectorAll('input[name=hz]').forEach(r=>r.onchange=()=>Charts.hrZonesChart('hr_zones', f.hr_zones, r.value==='3'));
+      Charts.slopeSpeed(f);
+    }
+  }
+  renderDim('overview');
 }).catch(e=>missing('#profil',e));
 
 /* ------------------------------------------------------------ Plan de course */
@@ -366,7 +463,27 @@ function renderStatus(s){
   const win=$('#win'); if(win) win.onchange=async()=>{await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({window_days:Number(win.value)})});lastRunning=true;poll();};
   const rb=$('#b_recompute'); if(rb) rb.onclick=async()=>{await fetch('/api/recompute',{method:'POST'});poll();};
   const cb=$('#b_clear'); if(cb) cb.onclick=async()=>{if(confirm("Supprimer toutes les activités déposées et le profil calculé ?")){await fetch('/api/archive',{method:'DELETE'});poll();}};
+  const ic=s.intervals||{};
+  if(ic.configured){
+    $('#icu_badge').innerHTML=`<span class="ok">Connecté (${esc(ic.key_hint)})</span>`+(ic.last_sync?` · dernière synchro ${new Date(ic.last_sync*1000).toLocaleString('fr-FR')}`:'');
+    if(!$('#icu_id').dataset.edited) $('#icu_id').value=ic.athlete_id||'0';
+    $('#icu_key').placeholder='Enregistrée ('+ic.key_hint+') — laisser vide pour réutiliser';
+    $('#b_icu_del').classList.remove('hide');
+  } else {
+    $('#icu_badge').textContent='Non configuré';
+    $('#icu_key').placeholder='Clé API Intervals.icu';
+    $('#b_icu_del').classList.add('hide');
+  }
 }
+$('#icu_id').oninput=e=>{e.target.dataset.edited='1';};
+$('#b_icu_sync').onclick=async()=>{
+  $('#icu_msg').textContent='';
+  const r=await fetch('/api/intervals/sync',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({athlete_id:$('#icu_id').value,api_key:$('#icu_key').value,days:Number($('#icu_days').value),replace:$('#arc_replace').checked})});
+  if(!r.ok){const b=await r.json().catch(()=>({}));$('#icu_msg').innerHTML=`<span class="err">${esc(b.detail||'Erreur')}</span>`;return;}
+  $('#icu_key').value=''; lastRunning=true; poll();
+};
+$('#b_icu_del').onclick=async()=>{if(confirm('Supprimer la clé API Intervals.icu enregistrée ?')){await fetch('/api/intervals',{method:'DELETE'});poll();}};
 let pollTimer=null;
 async function poll(){
   clearTimeout(pollTimer);

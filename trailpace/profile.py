@@ -189,8 +189,9 @@ def mean_max(x, d):
     return float(s[i]), i
 
 
-def mean_max_hr(x, d, hr, hr_min):
-    """Meilleure moyenne de x sur d s, parmi les fenêtres où la FC moyenne atteint hr_min (effort réel)."""
+def mean_max_hr(x, d, hr, hr_min, mask=None, min_frac=0.8):
+    """Meilleure moyenne de x sur d s, parmi les fenêtres où la FC moyenne atteint hr_min (effort réel).
+    Si mask est fourni, exige qu'au moins min_frac de la fenêtre respecte mask."""
     if len(x) < d:
         return None, None
     c = np.cumsum(np.insert(np.nan_to_num(x), 0, 0))
@@ -201,55 +202,87 @@ def mean_max_hr(x, d, hr, hr_min):
     n = cn[d:] - cn[:-d]
     with np.errstate(invalid="ignore", divide="ignore"):
         h = (ch[d:] - ch[:-d]) / n
-    s = np.where((n >= 0.9 * d) & (h >= hr_min), s, -np.inf)
+    valid = (n >= 0.9 * d)
+    if hr_min is not None:
+        valid = valid & (h >= hr_min)
+    if mask is not None:
+        cm = np.cumsum(np.insert(mask.astype(float), 0, 0))
+        valid = valid & ((cm[d:] - cm[:-d]) / d >= min_frac)
+    s = np.where(valid, s, -np.inf)
     i = int(np.argmax(s))
     return (float(s[i]), i) if np.isfinite(s[i]) else (None, None)
 
 
 def critical_model(acts_1hz, hrmax=None):
-    """Courbe vitesse équivalente (GAP) et puissance max moyenne ; modèle CS/D' et CP/W' (3-30 min).
+    """Courbes records (1 min – 2 h) et modèle critique à 2 paramètres (3 – 30 min) :
+    - gap : vitesse équivalente à plat (CS, D')
+    - vam : vitesse ascensionnelle en côte > 8 % (VAM critique, D+')
+    - power : puissance toutes pentes (CP, W')
+    - power_flat : puissance à plat (-3 % <= pente <= +3 %)
+    - power_uphill : puissance en côte (pente > 8 %)
 
     Si hrmax est fourni, un record doit correspondre à un effort réel : FC moyenne >= 70 % de la FCmax
     (écarte les tronçons en véhicule, les descentes roulées, les capteurs défaillants)."""
     hr_min = 0.70 * hrmax if hrmax else None
-    mm = (lambda x, d, hr: mean_max_hr(x, d, hr, hr_min)) if hr_min else (lambda x, d, hr: mean_max(x, d))
-    out = {"gap": {}, "power": {}, "hr_at_best": {}, "hr_at_best_power": {}}
+    keys = ("gap", "vam", "power", "power_flat", "power_uphill")
+    out = {k: {} for k in keys}
+    hr_keys = {"gap": "hr_at_best", "vam": "hr_at_best_vam", "power": "hr_at_best_power",
+               "power_flat": "hr_at_best_power_flat", "power_uphill": "hr_at_best_power_uphill"}
+    for hk in hr_keys.values():
+        out[hk] = {}
+
     for d in DURATIONS:
-        best, bestp, hr_best, hr_bestp = 0, 0, None, None
+        best = {k: 0.0 for k in keys}
+        hr_best = {k: None for k in keys}
         for g in acts_1hz:
             v = np.diff(g["dist"], prepend=g["dist"][0])
             ok = np.isfinite(v) & (v >= 0) & (v < 8)
             alt = smooth(_fill(g["alt"]), 9) if np.isfinite(g["alt"]).any() else None
             if alt is None or ok.sum() < d:
                 continue
-            gr = np.gradient(smooth(alt, 15)) / np.maximum(smooth(np.where(ok, v, 0.0), 15), 0.5)
-            # records = efforts en terrain plat ou montant : les descentes raides (vitesse due à la gravité) et les
-            # pentes aberrantes (altitude GPS bruitée) ne comptent pas comme vitesse équivalente à plat
+            dalt = np.gradient(smooth(alt, 15))
+            gr = dalt / np.maximum(smooth(np.where(ok, v, 0.0), 15), 0.5)
+            uphill = ok & (gr > 0.08) & (gr < 0.45)
+            flat = ok & (gr >= -0.03) & (gr <= 0.03)
+
             gap_s = np.where(ok & (gr > -0.08) & (gr < 0.35), v * gap_factor(gr), 0.0)
-            m, i = mm(gap_s, d, g["hr"])
-            if m and m > best:
-                best = m
-                seg_hr = g["hr"][i:i + d]
-                hr_best = float(np.nanmean(seg_hr)) if np.isfinite(seg_hr).any() else None
-            p, ip = mm(np.where(np.isfinite(g["power"]), g["power"], 0.0), d, g["hr"])
-            if p and p > bestp:
-                bestp = p
-                seg_hr = g["hr"][ip:ip + d]
-                hr_bestp = float(np.nanmean(seg_hr)) if np.isfinite(seg_hr).any() else None
-        if best:
-            out["gap"][d] = best
-            out["hr_at_best"][d] = hr_best
-        if bestp:
-            out["power"][d] = bestp
-            out["hr_at_best_power"][d] = hr_bestp
-    for key in ("gap", "power"):
-        ds = np.array([d for d in (180, 300, 600, 1200, 1800) if d in out[key]], dtype=float)
+            vam_s = np.where(ok & (dalt > 0) & (gr < 0.45), dalt, 0.0)
+
+            has_pw = np.isfinite(g["power"]).sum() >= d
+            pw_s = np.where(np.isfinite(g["power"]), g["power"], 0.0) if has_pw else None
+            pw_ok = np.isfinite(g["power"]) if has_pw else None
+
+            candidates = [
+                ("gap", gap_s, None),
+                ("vam", vam_s, uphill),
+            ]
+            if has_pw:
+                candidates.extend([
+                    ("power", pw_s, pw_ok),
+                    ("power_flat", pw_s, pw_ok & flat),
+                    ("power_uphill", pw_s, pw_ok & uphill),
+                ])
+
+            for k, arr, mask in candidates:
+                m, idx = mean_max_hr(arr, d, g["hr"], hr_min, mask=mask, min_frac=0.80)
+                if m and m > best[k]:
+                    best[k] = m
+                    seg_hr = g["hr"][idx:idx + d]
+                    hr_best[k] = float(np.nanmean(seg_hr)) if np.isfinite(seg_hr).any() else None
+
+        for k in keys:
+            if best[k] > 0:
+                out[k][d] = best[k]
+                out[hr_keys[k]][d] = hr_best[k]
+
+    for k in keys:
+        ds = np.array([d for d in (180, 300, 600, 1200, 1800) if d in out[k]], dtype=float)
         if len(ds) >= 3:
-            vals = np.array([out[key][int(d)] for d in ds])
-            work = vals * ds   # distance équivalente (m) ou travail (J/kg ou J)
+            vals = np.array([out[k][int(d)] for d in ds])
+            work = vals * ds
             slope, intercept = np.polyfit(ds, work, 1)
-            out[key + "_cs"] = float(slope)
-            out[key + "_dprime"] = float(intercept)
+            out[k + "_cs"] = float(slope)
+            out[k + "_dprime"] = float(intercept)
     return out
 
 
@@ -291,3 +324,344 @@ def durability(acts, hrmax, min_dur_s=5400, warmup_s=1200, blk=600):
         agg.update({"pooled_pct_per_h": float(sl * 100), "pooled_lo": float(lo * 100), "pooled_hi": float(hi * 100),
                     "pooled_blocks": len(px)})
     return per, agg
+
+
+def _score(val, lo, hi):
+    if val is None or not np.isfinite(val):
+        return None
+    return float(np.clip((val - lo) / (hi - lo) * 100.0, 0.0, 100.0))
+
+
+def _wavg(parts):
+    """Moyenne pondérée des composantes disponibles [(score, poids), ...]."""
+    valid = [(s, w) for s, w in parts if s is not None]
+    if not valid:
+        return None
+    return round(sum(s * w for s, w in valid) / sum(w for _, w in valid), 1)
+
+
+def runner_card(cs_kmh, d_prime_m, cp_w, vam_crit_mh, mean_max_gap_kmh, grade_profile,
+                longest_h, durability_agg, hr_model_data, weight_kg=None):
+    """Carte 6 axes (0–100) selon un barème trail transparent et documenté."""
+    # 1. Physiologie : CS (9 -> 19 km/h), complétée par W/kg (2.5 -> 5.5) si poids connu
+    s_cs = _score(cs_kmh, 9.0, 19.0)
+    wkg = (cp_w / weight_kg) if (cp_w and weight_kg and weight_kg > 30) else None
+    s_wkg = _score(wkg, 2.5, 5.5)
+    physio = _wavg([(s_cs, 0.5 if s_wkg is not None else 1.0), (s_wkg, 0.5)])
+    physio_txt = f"CS {cs_kmh:.1f} km/h" + (f" · {wkg:.2f} W/kg" if wkg else (f" · CP {cp_w:.0f} W" if cp_w else ""))
+
+    # 2. Endurance : plus longue sortie (1 -> 6 h) + maintien sur 1h–2h (% CS, 65 -> 95 %)
+    s_long = _score(longest_h, 1.0, 6.0)
+    long_d = next((d for d in (7200, 5400, 3600) if str(d) in mean_max_gap_kmh or d in mean_max_gap_kmh), None)
+    v_long = mean_max_gap_kmh.get(str(long_d), mean_max_gap_kmh.get(long_d)) if long_d else None
+    ratio_long = (v_long / cs_kmh) if (v_long and cs_kmh) else None
+    s_ratio = _score(ratio_long, 0.65, 0.95)
+    endurance = _wavg([(s_long, 0.5), (s_ratio, 0.5)])
+    endur_txt = f"Max {longest_h:.1f} h" + (f" · {ratio_long*100:.0f} % CS sur {long_d//60} min" if ratio_long else "")
+
+    # 3. Montée : VAM critique >8 % (500 -> 1500 m/h) + indice relatif montée >8 % (0.80 -> 1.20)
+    s_vam = _score(vam_crit_mh, 500.0, 1500.0)
+    up_idx = [r["index_rel"] for r in grade_profile if r.get("index_rel") and r.get("grade_med", 0) >= 8]
+    up_med = float(np.mean(up_idx)) if up_idx else None
+    s_up_idx = _score(up_med, 0.80, 1.20)
+    montee = _wavg([(s_vam, 0.6), (s_up_idx, 0.4)])
+    montee_txt = " · ".join(p for p in [
+        f"VAM {vam_crit_mh:.0f} m/h" if vam_crit_mh else None,
+        f"ind. {up_med:.2f}" if up_med else None,
+    ] if p) or "données insuffisantes"
+
+    # 4. Descente : indice relatif descente <-3 % (0.75 -> 1.25)
+    dn_idx = [r["index_rel"] for r in grade_profile if r.get("index_rel") and r.get("grade_med", 0) <= -3]
+    dn_med = float(np.mean(dn_idx)) if dn_idx else None
+    descente = _wavg([(_score(dn_med, 0.75, 1.25), 1.0)])
+    descente_txt = f"ind. {dn_med:.2f} vs Minetti" if dn_med else "données insuffisantes"
+
+    # 5. Vitesse : records courts 1–3 min (12 -> 23 km/h) + D' (50 -> 350 m)
+    short_vals = [mean_max_gap_kmh.get(str(d), mean_max_gap_kmh.get(d)) for d in (60, 120, 180)]
+    short_vals = [v for v in short_vals if v]
+    v_short = float(np.mean(short_vals)) if short_vals else None
+    s_vshort = _score(v_short, 12.0, 23.0)
+    s_dp = _score(d_prime_m, 50.0, 350.0)
+    vitesse = _wavg([(s_vshort, 0.7), (s_dp, 0.3)])
+    vitesse_txt = f"1–3 min : {v_short:.1f} km/h" + (f" · D' {d_prime_m:.0f} m" if d_prime_m else "")
+
+    # 6. Résilience : dérive d'efficience (-4 -> 0 %/h) ou à défaut dérive FC (5 -> 0 bpm/h)
+    drift = (durability_agg or {}).get("pooled_pct_per_h")
+    s_drift = _score(drift, -4.0, 0.0)
+    c_hr = (hr_model_data or {}).get("c_per_h")
+    s_chr = _score(-c_hr, -5.0, 0.0) if c_hr is not None else None
+    resilience = _wavg([(s_drift, 1.0)]) if s_drift is not None else _wavg([(s_chr, 1.0)])
+    resil_txt = (f"Dérive {drift:+.1f} %/h" if drift is not None
+                 else (f"Dérive FC +{c_hr:.1f} bpm/h" if c_hr is not None else "données insuffisantes"))
+
+    return [
+        {"key": "physiologie", "label": "Physiologie", "score": physio, "summary": physio_txt,
+         "scale": "CS 9–19 km/h" + (" · CP 2,5–5,5 W/kg" if wkg else "")},
+        {"key": "endurance", "label": "Endurance", "score": endurance, "summary": endur_txt,
+         "scale": "Sortie max 1–6 h · maintien 65–95 % CS"},
+        {"key": "montee", "label": "Montée", "score": montee, "summary": montee_txt,
+         "scale": "VAM >8 % 500–1500 m/h · ind. 0,80–1,20"},
+        {"key": "descente", "label": "Descente", "score": descente, "summary": descente_txt,
+         "scale": "Indice descente 0,75–1,25 vs Minetti"},
+        {"key": "vitesse", "label": "Vitesse", "score": vitesse, "summary": vitesse_txt,
+         "scale": "1–3 min 12–23 km/h · D' 50–350 m"},
+        {"key": "resilience", "label": "Résilience", "score": resilience, "summary": resil_txt,
+         "scale": "Dérive d'efficience −4 à 0 %/h"},
+    ]
+
+
+def slope_vam_vdm(wl, hrmax):
+    """VAM (montée) et VDM (descente) par pas de 1 % de pente : P25, P50, P75 (m/h)."""
+    g = np.concatenate([w["grade"] for _, w in wl]) * 100
+    v = np.concatenate([w["v"] for _, w in wl])
+    hr = np.concatenate([w["hr"] for _, w in wl])
+    dalt = np.concatenate([w["dalt"] for _, w in wl])
+    ok = (v > 0.4) & (np.isnan(hr) | (hr >= 0.55 * hrmax))
+    up, dn = [], []
+    for p in range(1, 26):
+        m = ok & (g >= p - 0.5) & (g < p + 0.5) & (dalt > 0)
+        if m.sum() >= 10:
+            vals = dalt[m] / W * 3600
+            up.append({"grade": p, "p25": float(np.percentile(vals, 25)), "p50": float(np.percentile(vals, 50)),
+                       "p75": float(np.percentile(vals, 75)), "n": int(m.sum())})
+    for p in range(-25, 0):
+        m = ok & (g >= p - 0.5) & (g < p + 0.5) & (dalt < 0)
+        if m.sum() >= 10:
+            vals = np.abs(dalt[m]) / W * 3600
+            dn.append({"grade": p, "p25": float(np.percentile(vals, 25)), "p50": float(np.percentile(vals, 50)),
+                       "p75": float(np.percentile(vals, 75)), "n": int(m.sum())})
+    return up, dn
+
+
+def continuous_segments(wl, ref_ts, days=84):
+    """Compte les segments continus (>3 % montée, <-3 % descente) sur les 12 dernières semaines, par tranches de 5 min."""
+    cutoff = ref_ts - days * 86400
+    buckets = ["<5", "5-10", "10-15", "15-20", "20+"]
+    up_cnt = {b: 0 for b in buckets}
+    dn_cnt = {b: 0 for b in buckets}
+
+    def _count(mask, target):
+        run = 0
+        for ok in mask:
+            if ok:
+                run += 1
+            elif run > 0:
+                mins = run * W / 60
+                b = "<5" if mins < 5 else "5-10" if mins < 10 else "10-15" if mins < 15 else "15-20" if mins < 20 else "20+"
+                target[b] += 1
+                run = 0
+        if run > 0:
+            mins = run * W / 60
+            b = "<5" if mins < 5 else "5-10" if mins < 10 else "10-15" if mins < 15 else "15-20" if mins < 20 else "20+"
+            target[b] += 1
+
+    for s, w in wl:
+        if s["start"] < cutoff:
+            continue
+        _count((w["grade"] > 0.03) & (w["v"] > 0.3), up_cnt)
+        _count((w["grade"] < -0.03) & (w["v"] > 0.3), dn_cnt)
+    return {"buckets": buckets, "uphill": [up_cnt[b] for b in buckets], "downhill": [dn_cnt[b] for b in buckets]}
+
+
+def weekly_elevation(wl):
+    """D+ / D- et temps hebdomadaires par classe de pente (pour histogrammes empilés)."""
+    from datetime import datetime, timedelta
+    up_cls = [(2, 4, "2-4%"), (4, 6, "4-6%"), (6, 8, "6-8%"), (8, 10, "8-10%"), (10, 12, "10-12%"), (12, 15, "12-15%"), (15, 100, ">15%")]
+    dn_cls = [(-4, -2, "-2 à -4%"), (-6, -4, "-4 à -6%"), (-10, -6, "-6 à -10%"), (-15, -10, "-10 à -15%"), (-20, -15, "-15 à -20%"), (-100, -20, "<-20%")]
+    weeks = {}
+    for s, w in wl:
+        dt = datetime.fromtimestamp(s["start"])
+        mon = (dt - timedelta(days=dt.weekday())).strftime("%Y-%m-%d")
+        if mon not in weeks:
+            weeks[mon] = {"up_m": [0.0] * len(up_cls), "up_min": [0.0] * len(up_cls),
+                          "dn_m": [0.0] * len(dn_cls), "dn_min": [0.0] * len(dn_cls)}
+        wk = weeks[mon]
+        g = w["grade"] * 100
+        dalt = w["dalt"]
+        for i, (lo, hi, _) in enumerate(up_cls):
+            m = (g >= lo) & (g < hi) & (dalt > 0)
+            if m.any():
+                wk["up_m"][i] += float(dalt[m].sum())
+                wk["up_min"][i] += float(m.sum() * W / 60)
+        for i, (lo, hi, _) in enumerate(dn_cls):
+            m = (g >= lo) & (g < hi) & (dalt < 0)
+            if m.any():
+                wk["dn_m"][i] += float(np.abs(dalt[m]).sum())
+                wk["dn_min"][i] += float(m.sum() * W / 60)
+    keys = sorted(weeks.keys())
+    return {
+        "weeks": keys,
+        "up_labels": [c[2] for c in up_cls],
+        "dn_labels": [c[2] for c in dn_cls],
+        "up_m": [[round(weeks[k]["up_m"][i]) for k in keys] for i in range(len(up_cls))],
+        "up_min": [[round(weeks[k]["up_min"][i], 1) for k in keys] for i in range(len(up_cls))],
+        "dn_m": [[round(weeks[k]["dn_m"][i]) for k in keys] for i in range(len(dn_cls))],
+        "dn_min": [[round(weeks[k]["dn_min"][i], 1) for k in keys] for i in range(len(dn_cls))],
+    }
+
+
+def hr_cost_and_zones(wl, hrmax):
+    """Coût cardiaque de l'allure (Vitesse GAP vs FC P25/P50/P75) et zones Karvonen."""
+    gap = np.concatenate([w["gap"] for _, w in wl]) * 3.6
+    v = np.concatenate([w["v"] for _, w in wl])
+    hr = np.concatenate([w["hr"] for _, w in wl])
+    ok = np.isfinite(hr) & np.isfinite(gap) & (v > 1.2) & (hr > 0.45 * hrmax) & (hr <= hrmax)
+    cost = []
+    for sp in np.arange(6.0, 22.5, 0.5):
+        m = ok & (gap >= sp - 0.25) & (gap < sp + 0.25)
+        if m.sum() >= 15:
+            cost.append({"speed_kmh": float(sp), "p25": float(np.percentile(hr[m], 25)),
+                         "p50": float(np.percentile(hr[m], 50)), "p75": float(np.percentile(hr[m], 75)), "n": int(m.sum())})
+    hr_rest = 55.0
+    hrr = max(hrmax - hr_rest, 60.0)
+    z_bounds = [(0.0, 0.60, "Z1 Récup"), (0.60, 0.70, "Z2 Endurance"), (0.70, 0.80, "Z3 Tempo"),
+                (0.80, 0.90, "Z4 Seuil"), (0.90, 1.20, "Z5 VO2")]
+    valid_hr = hr[np.isfinite(hr) & (hr > 0.35 * hrmax)]
+    tot_h = len(valid_hr) * W / 3600
+    zones = []
+    for lo, hi, lab in z_bounds:
+        lo_bpm = round(hr_rest + lo * hrr)
+        hi_bpm = round(hr_rest + hi * hrr)
+        m = (valid_hr >= (0 if lo == 0 else lo_bpm)) & (valid_hr < (999 if hi > 1 else hi_bpm))
+        hrs = float(m.sum() * W / 3600)
+        zones.append({"label": lab, "lo_bpm": lo_bpm if lo > 0 else None, "hi_bpm": hi_bpm if hi <= 1 else None,
+                      "hours": round(hrs, 1), "pct": round(100 * hrs / tot_h, 1) if tot_h else 0.0})
+    return {"cost": cost, "zones": zones, "total_hr_h": round(tot_h, 1),
+            "hr_coverage_pct": round(100 * len(valid_hr) / max(len(hr), 1), 0)}
+
+
+def resilience_metrics(sessions, ref_ts):
+    """Assiduité, charge récente (4 sem vs 4 fenêtres précédentes) et calendrier 28 jours."""
+    from datetime import datetime, timedelta
+    ref_dt = datetime.fromtimestamp(ref_ts).date()
+    day_map = {}
+    week_set = set()
+    for s in sessions:
+        d = datetime.fromtimestamp(s["start"]).date()
+        is_hard = s["dur_h"] >= 1.25 or s["dist_km"] >= 15 or s["gain"] >= 500
+        prev = day_map.get(d)
+        day_map[d] = "hard" if (prev == "hard" or is_hard) else "run"
+        week_set.add(d - timedelta(days=d.weekday()))
+    cal_28 = []
+    for i in range(27, -1, -1):
+        d = ref_dt - timedelta(days=i)
+        cal_28.append({"date": d.isoformat(), "status": day_map.get(d, "rest")})
+
+    # Blocs de 28 jours (actuel + 4 précédents)
+    blocks = []
+    for b in range(5):
+        hi_ts = ref_ts - b * 28 * 86400
+        lo_ts = hi_ts - 28 * 86400
+        bs = [s for s in sessions if lo_ts <= s["start"] < hi_ts]
+        blocks.append({"label": "4 dernières sem." if b == 0 else f"S-{4*(b+1)} à S-{4*b}",
+                       "km": round(sum(s["dist_km"] for s in bs), 1),
+                       "gain": round(sum(s["gain"] for s in bs)), "runs": len(bs)})
+
+    cur_mon = ref_dt - timedelta(days=ref_dt.weekday())
+    min_mon = min(week_set) if week_set else cur_mon
+    tot_weeks = max(1, (cur_mon - min_mon).days // 7 + 1)
+    streak = 0
+    w_ptr = cur_mon
+    if w_ptr not in week_set:
+        w_ptr -= timedelta(days=7)
+    while w_ptr in week_set:
+        streak += 1
+        w_ptr -= timedelta(days=7)
+
+    this_w = [s for s in sessions if datetime.fromtimestamp(s["start"]).date() >= cur_mon]
+    return {
+        "calendar_28d": cal_28,
+        "load_blocks": list(reversed(blocks)),
+        "recent_km": blocks[0]["km"],
+        "recent_gain": blocks[0]["gain"],
+        "active_weeks_pct": round(100 * len(week_set) / tot_weeks, 0),
+        "active_weeks": len(week_set),
+        "total_weeks": tot_weeks,
+        "streak_weeks": streak,
+        "this_week_km": round(sum(s["dist_km"] for s in this_w), 1),
+        "this_week_runs": len(this_w),
+    }
+
+
+def matrix_summary(cs_kmh, d_prime_m, cp_w, vam_crit_mh, mean_max_gap_kmh, longest_h,
+                   durability_agg, hr_model_data, vam_curve, vdm_curve, resilience, weight_kg=None):
+    """Scores 0–100 (barème trail transparent), score global, archétype et lectures rapides."""
+    s_cs = _score(cs_kmh, 9.0, 19.0)
+    wkg = (cp_w / weight_kg) if (cp_w and weight_kg and weight_kg > 30) else None
+    s_wkg = _score(wkg, 2.5, 5.5)
+    physio = _wavg([(s_cs, 0.5 if s_wkg is not None else 1.0), (s_wkg, 0.5)])
+
+    s_long = _score(longest_h, 1.0, 6.0)
+    long_d = next((d for d in (7200, 5400, 3600) if str(d) in mean_max_gap_kmh or d in mean_max_gap_kmh), None)
+    v_long = mean_max_gap_kmh.get(str(long_d), mean_max_gap_kmh.get(long_d)) if long_d else None
+    ratio_long = (v_long / cs_kmh) if (v_long and cs_kmh) else None
+    endurance = _wavg([(s_long, 0.5), (_score(ratio_long, 0.65, 0.95), 0.5)])
+
+    vam_10_15 = [r["p50"] for r in vam_curve if 10 <= r["grade"] <= 15]
+    vam_mid = float(np.median(vam_10_15)) if vam_10_15 else None
+    montee = _wavg([(_score(vam_crit_mh, 500.0, 1500.0), 0.6), (_score(vam_mid, 400.0, 1200.0), 0.4)])
+
+    vdm_10_20 = [r["p50"] for r in vdm_curve if -20 <= r["grade"] <= -10]
+    vdm_mid = float(np.median(vdm_10_20)) if vdm_10_20 else None
+    descente = _wavg([(_score(vdm_mid, 700.0, 2200.0), 1.0)])
+
+    short_vals = [mean_max_gap_kmh.get(str(d), mean_max_gap_kmh.get(d)) for d in (60, 120, 180)]
+    short_vals = [v for v in short_vals if v]
+    v_short = float(np.mean(short_vals)) if short_vals else None
+    vitesse = _wavg([(_score(v_short, 12.0, 23.0), 0.7), (_score(d_prime_m, 50.0, 350.0), 0.3)])
+
+    drift = (durability_agg or {}).get("pooled_pct_per_h")
+    s_drift = _score(drift, -5.0, 0.0)
+    s_assid = _score(resilience.get("active_weeks_pct"), 40.0, 100.0)
+    resil = _wavg([(s_drift, 0.55), (s_assid, 0.45)])
+
+    dims = [
+        {"key": "endurance", "label": "Endurance", "score": endurance,
+         "summary": f"Max {longest_h:.1f} h" + (f" · {ratio_long*100:.0f} % CS" if ratio_long else ""),
+         "scale": "Sortie max 1–6 h · maintien 65–95 % CS"},
+        {"key": "montee", "label": "Montée", "score": montee,
+         "summary": " · ".join(p for p in [f"VAM crit. {vam_crit_mh:.0f} m/h" if vam_crit_mh else None,
+                                           f"P50 10–15% : {vam_mid:.0f} m/h" if vam_mid else None] if p) or "données insuffisantes",
+         "scale": "VAM crit. 500–1500 m/h · P50 10–15 % 400–1200 m/h"},
+        {"key": "descente", "label": "Descente", "score": descente,
+         "summary": f"VDM 10–20% : {vdm_mid:.0f} m/h" if vdm_mid else "données insuffisantes",
+         "scale": "VDM médiane (-10 à -20 %) 700–2200 m/h"},
+        {"key": "vitesse", "label": "Vitesse", "score": vitesse,
+         "summary": f"1–3 min : {v_short:.1f} km/h" + (f" · D' {d_prime_m:.0f} m" if d_prime_m else ""),
+         "scale": "1–3 min 12–23 km/h · D' 50–350 m"},
+        {"key": "resilience", "label": "Résilience", "score": resil,
+         "summary": " · ".join(p for p in [f"Dérive {drift:+.1f} %/h" if drift is not None else None,
+                                           f"{resilience['active_weeks_pct']:.0f} % sem. actives"] if p),
+         "scale": "Durabilité −5 à 0 %/h · assiduité 40–100 %"},
+        {"key": "physiologie", "label": "Physiologie", "score": physio,
+         "summary": f"CS {cs_kmh:.1f} km/h" + (f" · {wkg:.2f} W/kg" if wkg else (f" · CP {cp_w:.0f} W" if cp_w else "")),
+         "scale": "CS 9–19 km/h" + (" · CP 2,5–5,5 W/kg" if wkg else "")},
+    ]
+
+    valid_scores = [d["score"] for d in dims if d["score"] is not None]
+    global_score = round(float(np.mean(valid_scores)), 0) if valid_scores else None
+    for d in dims:
+        if d["score"] is not None and global_score is not None:
+            diff = round(d["score"] - global_score)
+            d["vs_profile"] = (f"+{diff} pts au-dessus de votre moyenne" if diff > 2
+                               else (f"{diff} pts en dessous de votre moyenne" if diff < -2
+                                     else "Dans la moyenne de votre profil"))
+        else:
+            d["vs_profile"] = "Données insuffisantes"
+
+    archetype = "Électron libre"
+    desc = "Vos atouts ne se rangent dans aucun moule : c'est un profil composite, fiez-vous au détail par dimension."
+    if valid_scores and len(valid_scores) >= 4:
+        best = max((d for d in dims if d["score"] is not None), key=lambda x: x["score"])
+        if np.std(valid_scores) >= 12 and best["score"] - global_score >= 10:
+            arch_map = {
+                "montee": ("Grimpeur", "Votre moteur s'exprime particulièrement dès que la pente s'élève."),
+                "descente": ("Descendeur", "Votre engagement et votre technique en descente font la différence."),
+                "endurance": ("Diesel / Endurant", "Votre capacité à tenir la distance et durer est votre atout majeur."),
+                "vitesse": ("Explosif", "Votre vitesse de base et votre réserve anaérobie dominent votre profil."),
+                "resilience": ("Inépuisable", "Votre régularité et votre résistance à la fatigue portent votre profil."),
+                "physiologie": ("Moteur aérobie", "Votre socle physiologique (CS / CP) est le point fort de votre profil."),
+            }
+            archetype, desc = arch_map.get(best["key"], (archetype, desc))
+
+    return {"global_score": global_score, "archetype": archetype, "archetype_desc": desc, "dimensions": dims}

@@ -6,6 +6,7 @@ import shutil
 import zipfile
 
 from . import course as C
+from . import intervals
 from . import jobs
 from . import osm as O
 from . import service
@@ -200,6 +201,7 @@ def _course_summary():
 
 def status():
     out = {"jobs": jobs.snapshot(), "gpx": {"present": os.path.exists(store.GPX)}, "archive": {},
+           "intervals": intervals.public_status(),
            "where": {"code": os.path.dirname(os.path.abspath(__file__)), "cwd": os.getcwd()}}
     if out["gpx"]["present"]:
         try:
@@ -241,3 +243,13 @@ def prepare_profile(report):
     store.remove(store.PROFILE_CACHE)
     service.profile_json(force=True, progress=report)
     invalidate()
+
+
+def prepare_intervals(athlete_id, api_key, days, replace, report):
+    res = intervals.sync(athlete_id=athlete_id, api_key=api_key, days=days, replace=replace, progress=report)
+    if res["downloaded"] > 0 or replace or not os.path.exists(store.PROFILE_CACHE):
+        if list_files(store.FIT_DIR):
+            prepare_profile(lambda frac, msg=None, **k: report(0.70 + 0.30 * frac, msg, **k))
+        report(1.0, f"Synchronisé : {res['downloaded']} nouvelle(s) activité(s) sur {res['found']}.", final=True)
+    else:
+        report(1.0, f"Déjà à jour ({res['found']} activité(s) sur la période, 0 nouvelle).", final=True)
