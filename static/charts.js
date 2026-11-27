@@ -314,18 +314,20 @@
       const sum = idx => idx.reduce((a, i) => ({ h: a.h + zones[i].hours, p: a.p + zones[i].pct }), { h: 0, p: 0 });
       const z12 = sum([0, 1]), z34 = sum([2, 3]), z5 = sum([4]);
       items = [
-        { label: 'Z1–Z2 Aérobie', hours: z12.h, pct: z12.p },
-        { label: 'Z3–Z4 Seuil / Tempo', hours: z34.h, pct: z34.p },
-        { label: 'Z5 Intense', hours: z5.h, pct: z5.p },
+        { label: 'Z1–Z2 Aérobie', hours: z12.h, pct: z12.p, lo_bpm: null, hi_bpm: zones[1].hi_bpm },
+        { label: 'Z3–Z4 Seuil / Tempo', hours: z34.h, pct: z34.p, lo_bpm: zones[2].lo_bpm, hi_bpm: zones[3].hi_bpm },
+        { label: 'Z5 Intense', hours: z5.h, pct: z5.p, lo_bpm: zones[4].lo_bpm, hi_bpm: null },
       ];
     }
     const cols = threeZones ? ['#12b76a', '#f79009', '#d92d20'] : ['#84caff', '#12b76a', '#fdb022', '#f79009', '#d92d20'];
+    const rng = z => z.lo_bpm && z.hi_bpm ? `${z.lo_bpm}–${z.hi_bpm} bpm` : z.hi_bpm ? `< ${z.hi_bpm} bpm` : z.lo_bpm ? `≥ ${z.lo_bpm} bpm` : '';
     Plotly.react(div, [{
-      x: items.map(z => z.label), y: items.map(z => z.hours), type: 'bar', marker: { color: cols },
+      x: items.map(z => z.label + (rng(z) ? `<br><span style="font-size:10px">${rng(z)}</span>` : '')),
+      y: items.map(z => z.hours), type: 'bar', marker: { color: cols },
       text: items.map(z => `<b>${fr(z.hours, 1)} h</b><br>${fr(z.pct, 0)} %`), textposition: 'outside', cliponaxis: false,
       hovertemplate: '%{x}<br>%{y:.1f} h<extra></extra>',
     }], layout({
-      margin: { l: 52, r: 16, t: 36, b: 48 },
+      margin: { l: 52, r: 16, t: 36, b: 56 },
       xaxis: axis({ showgrid: false }), yaxis: axis({ title: 'Heures', range: [0, Math.max(1, ...items.map(z => z.hours)) * 1.25] }),
     }), CFG);
   }

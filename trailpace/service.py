@@ -128,7 +128,8 @@ def profile_json(force=False, progress=None):
     vam_curve, vdm_curve = P.slope_vam_vdm(wl, hrmax)
     cont_segs = P.continuous_segments(wl, ref_ts, days=84)
     wk_elev = P.weekly_elevation(wl)
-    hr_cz = P.hr_cost_and_zones(wl, hrmax)
+    hr_crit = cm["hr_at_best"].get(1800) or cm["hr_at_best"].get(1200)
+    hr_cz = P.hr_cost_and_zones(wl, hrmax, hr_crit=hr_crit)
     resil = P.resilience_metrics(sessions, ref_ts)
     matrix = P.matrix_summary(cs_kmh, d_prime_m, cp_w, vam_crit_mh, mm_gap, longest_h,
                               dur_agg, hrm_out, vam_curve, vdm_curve, resil, weight_kg=weight_kg)
@@ -169,6 +170,8 @@ def profile_json(force=False, progress=None):
         "weekly_elevation": wk_elev,
         "hr_cost": hr_cz["cost"],
         "hr_zones": hr_cz["zones"],
+        "hr_zones_crit": hr_cz["zones_crit"],
+        "hr_crit": _r(hr_cz["hr_crit"], 0),
         "hr_coverage_pct": hr_cz["hr_coverage_pct"],
         "total_hr_h": hr_cz["total_hr_h"],
         "resilience": resil,

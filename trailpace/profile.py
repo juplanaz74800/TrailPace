@@ -500,8 +500,8 @@ def weekly_elevation(wl):
     }
 
 
-def hr_cost_and_zones(wl, hrmax):
-    """Coût cardiaque de l'allure (Vitesse GAP vs FC P25/P50/P75) et zones Karvonen."""
+def hr_cost_and_zones(wl, hrmax, hr_crit=None):
+    """Coût cardiaque de l'allure (Vitesse GAP vs FC P25/P50/P75) et zones (Karvonen + FC critique)."""
     gap = np.concatenate([w["gap"] for _, w in wl]) * 3.6
     v = np.concatenate([w["v"] for _, w in wl])
     hr = np.concatenate([w["hr"] for _, w in wl])
@@ -514,20 +514,40 @@ def hr_cost_and_zones(wl, hrmax):
                          "p50": float(np.percentile(hr[m], 50)), "p75": float(np.percentile(hr[m], 75)), "n": int(m.sum())})
     hr_rest = 55.0
     hrr = max(hrmax - hr_rest, 60.0)
-    z_bounds = [(0.0, 0.60, "Z1 Récup"), (0.60, 0.70, "Z2 Endurance"), (0.70, 0.80, "Z3 Tempo"),
-                (0.80, 0.90, "Z4 Seuil"), (0.90, 1.20, "Z5 VO2")]
     valid_hr = hr[np.isfinite(hr) & (hr > 0.35 * hrmax)]
     tot_h = len(valid_hr) * W / 3600
-    zones = []
-    for lo, hi, lab in z_bounds:
-        lo_bpm = round(hr_rest + lo * hrr)
-        hi_bpm = round(hr_rest + hi * hrr)
-        m = (valid_hr >= (0 if lo == 0 else lo_bpm)) & (valid_hr < (999 if hi > 1 else hi_bpm))
-        hrs = float(m.sum() * W / 3600)
-        zones.append({"label": lab, "lo_bpm": lo_bpm if lo > 0 else None, "hi_bpm": hi_bpm if hi <= 1 else None,
-                      "hours": round(hrs, 1), "pct": round(100 * hrs / tot_h, 1) if tot_h else 0.0})
-    return {"cost": cost, "zones": zones, "total_hr_h": round(tot_h, 1),
-            "hr_coverage_pct": round(100 * len(valid_hr) / max(len(hr), 1), 0)}
+
+    def _bucket(bounds):
+        out = []
+        for lo_bpm, hi_bpm, lab in bounds:
+            m = (valid_hr >= (0 if lo_bpm is None else lo_bpm)) & (valid_hr < (999 if hi_bpm is None else hi_bpm))
+            hrs = float(m.sum() * W / 3600)
+            out.append({"label": lab, "lo_bpm": lo_bpm, "hi_bpm": hi_bpm,
+                        "hours": round(hrs, 1), "pct": round(100 * hrs / tot_h, 1) if tot_h else 0.0})
+        return out
+
+    karv_bounds = [
+        (None, round(hr_rest + 0.60 * hrr), "Z1 Récup"),
+        (round(hr_rest + 0.60 * hrr), round(hr_rest + 0.70 * hrr), "Z2 Endurance"),
+        (round(hr_rest + 0.70 * hrr), round(hr_rest + 0.80 * hrr), "Z3 Tempo"),
+        (round(hr_rest + 0.80 * hrr), round(hr_rest + 0.90 * hrr), "Z4 Seuil"),
+        (round(hr_rest + 0.90 * hrr), None, "Z5 VO2"),
+    ]
+    zones_karv = _bucket(karv_bounds)
+
+    zones_crit = None
+    if hr_crit and hr_crit > 0.5 * hrmax:
+        crit_bounds = [
+            (None, round(0.85 * hr_crit), "Z1 Récup"),
+            (round(0.85 * hr_crit), round(0.90 * hr_crit), "Z2 Endurance"),
+            (round(0.90 * hr_crit), round(0.95 * hr_crit), "Z3 Tempo"),
+            (round(0.95 * hr_crit), round(1.00 * hr_crit), "Z4 Seuil"),
+            (round(1.00 * hr_crit), None, "Z5 Supra-seuil"),
+        ]
+        zones_crit = _bucket(crit_bounds)
+
+    return {"cost": cost, "zones": zones_karv, "zones_crit": zones_crit, "hr_crit": hr_crit,
+            "total_hr_h": round(tot_h, 1), "hr_coverage_pct": round(100 * len(valid_hr) / max(len(hr), 1), 0)}
 
 
 def resilience_metrics(sessions, ref_ts):

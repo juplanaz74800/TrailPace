@@ -215,6 +215,7 @@ def quick_start(path):
     """Date de début d'une activité (epoch) lue sans décoder tout le fichier ; None si introuvable."""
     try:
         if _base_ext(path) == ".fit":
+            fallback_created = None
             with _open(path) as f, fitdecode.FitReader(f) as fr:
                 for i, frame in enumerate(fr):
                     if i > 300:
@@ -223,13 +224,13 @@ def quick_start(path):
                         continue
                     if frame.name == "file_id":
                         t = frame.get_value("time_created", fallback=None)
+                        if t:
+                            fallback_created = t.timestamp()
                     elif frame.name in ("record", "session", "lap", "event"):
                         t = frame.get_value("timestamp", fallback=None) or frame.get_value("start_time", fallback=None)
-                    else:
-                        continue
-                    if t:
-                        return t.timestamp()
-            return None
+                        if t:
+                            return t.timestamp()
+            return fallback_created
         with _open(path) as f:
             head = f.read(65536).decode("utf-8", "ignore")
         m = re.search(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?", head)

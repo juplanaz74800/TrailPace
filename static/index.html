@@ -323,7 +323,7 @@ J('/api/profile').then(f=>{
       const x=dimByKey.physiologie||{};
       body=`<div class="card"><h2>Physiologie · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}. FCmax estimée : ${fmt(f.hrmax)} bpm (couverture FC ${fmt(f.hr_coverage_pct,0)} %).</p><p class="mute">Barème : ${x.scale}.</p></div>
       <div class="two2"><div class="card"><h2>Coût cardiaque de l'allure (GAP vs FC P25–P75)</h2><div id="hr_cost" style="height:320px"></div></div>
-      <div class="card"><h2>Temps dans les zones cardiaques (Karvonen · ${fmt(f.total_hr_h,0)} h)</h2><div class="ctl"><label><input type="radio" name="hz" value="5" checked> 5 zones</label><label><input type="radio" name="hz" value="3"> 3 zones</label></div><div id="hr_zones" style="height:290px"></div></div></div>
+      <div class="card"><h2>Temps dans les zones cardiaques (${fmt(f.total_hr_h,0)} h)</h2><div class="ctl"><label><input type="radio" name="hzm" value="karv" checked> Karvonen (FCmax)</label><label><input type="radio" name="hzm" value="crit" ${f.hr_zones_crit?'':'disabled'}> FC critique${f.hr_crit?' ('+fmt(f.hr_crit)+' bpm)':''}</label><span style="margin-left:auto"></span><label><input type="radio" name="hz" value="5" checked> 5 zones</label><label><input type="radio" name="hz" value="3"> 3 zones</label></div><div id="hr_zones" style="height:290px"></div></div></div>
       <div class="card"><h2>Vitesse par type de pente (effort 70–90 % FCmax)</h2><div id="sl" style="height:300px"></div></div>`+pager(k);
     }
 
@@ -349,8 +349,9 @@ J('/api/profile').then(f=>{
     if(k==='resilience'){ Charts.loadBlocks('load_blk', rs.load_blocks); Charts.durability(f); }
     if(k==='physiologie'){
       Charts.bandCurve('hr_cost', f.hr_cost, 'speed_kmh', {color:'#d92d20', unit:'bpm', xtitle:'Vitesse équiv. plat (km/h)', ytitle:'FC (bpm)', xFmt:s=>`${Charts.fr(s,1)} km/h (${Charts.pace(60/s)}/km)`});
-      Charts.hrZonesChart('hr_zones', f.hr_zones, false);
-      document.querySelectorAll('input[name=hz]').forEach(r=>r.onchange=()=>Charts.hrZonesChart('hr_zones', f.hr_zones, r.value==='3'));
+      const drawHZ=()=>{const m=document.querySelector('input[name=hzm]:checked')?.value==='crit'?'crit':'karv'; const z=m==='crit'&&f.hr_zones_crit?f.hr_zones_crit:f.hr_zones; Charts.hrZonesChart('hr_zones', z, document.querySelector('input[name=hz]:checked')?.value==='3');};
+      drawHZ();
+      document.querySelectorAll('input[name=hz],input[name=hzm]').forEach(r=>r.onchange=drawHZ);
       Charts.slopeSpeed(f);
     }
   }

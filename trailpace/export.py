@@ -167,6 +167,20 @@ def _nutrition_story(nut, doc_width, cell, small, h1, sub):
     return story
 
 
+def _pacing_summary(plan):
+    """Résumé lisible des réglages de pacing utilisés pour le plan."""
+    p = plan["params"]
+    ag = round(p.get("aggr", 0) * 100)
+    strat = f"progressif +{ag} %" if ag > 0 else (f"rapide +{-ag} %" if ag < 0 else "regulier")
+    cl = round(p.get("climb", 0) * 100)
+    dn = round(p.get("descent", 0) * 100)
+    tgt = f" (objectif {plan['target_h']:g} h)" if plan.get("target_h") else ""
+    return (f"effort {round(plan['pct'] * 100)} % CS{tgt}, strategie {strat}, "
+            f"montee {cl:+d} %, descente {dn:+d} %, "
+            f"derive {p['drift_pct_h']:.1f} %/h, nuit {p['night_pen_pct']:g} %, "
+            f"chaleur {p['heat_sens_pct']:g} %/C, tech x{p['tech_sens']:g}, alt x{p['alt_sens']:g}")
+
+
 def plan_pdf(plan, nut=None):
     """Fiche de course A4 paysage -> octets PDF (page de nutrition en plus si `nut` est fourni)."""
     buf = io.BytesIO()
@@ -220,10 +234,19 @@ def plan_pdf(plan, nut=None):
     p = plan["params"]
     di = plan.get("drift_info") or {}
     src = {"mesurée": "mesuree sur le profil", "manuelle": "saisie", "défaut": "valeur par defaut"}.get(di.get("source"), "")
-    hyp = (f"Hypotheses : derive de fatigue {p['drift_pct_h']:.1f} %/h apres la 1re heure ({src}) ;ralentissement de nuit {p['night_pen_pct']:g} % (pic 4h30) ; "
+    ag = round(p.get("aggr", 0) * 100)
+    strat = f"progressif (+{ag} %)" if ag > 0 else (f"rapide (+{-ag} %)" if ag < 0 else "regulier")
+    tgt = f" (temps cible {plan['target_h']:g} h)" if plan.get("target_h") else ""
+    pacing_txt = (f"<b>Reglages du pacing :</b> effort moyen {round(plan['pct'] * 100)} % CS{tgt} ; "
+                  f"strategie {strat} ; effort en montee {round(p.get('climb', 0) * 100):+d} % ; "
+                  f"prise de risque en descente {round(p.get('descent', 0) * 100):+d} % ; "
+                  f"arrets ravitos {round(plan['stops_s'] / 60)} min au total.")
+    hyp = (f"Hypotheses : derive de fatigue {p['drift_pct_h']:.1f} %/h apres la 1re heure ({src}) ; ralentissement de nuit {p['night_pen_pct']:g} % (pic 4h30) ; "
            f"chaleur {p['heat_sens_pct']:g} %/C au-dessus de 8 C ; technicite x{p['tech_sens']:g} ; altitude x{p['alt_sens']:g}. "
            f"Profil athlete : vitesse critique {plan['cs_kmh']:g} km/h equivalent plat. Meteo : {_x(plan.get('weather_source') or 'indisponible')}. "
            f"Allure = temps de deplacement, arrets exclus. Estimation a ajuster sur le terrain - genere par Trailpace.")
+    story.append(Paragraph(pacing_txt, small))
+    story.append(Spacer(1, 1 * mm))
     story.append(Paragraph(hyp, small))
     if nut:
         story += _nutrition_story(nut, doc.width, cell, small, h1, sub)
@@ -245,7 +268,7 @@ def plan_gpx(plan, nut=None):
     out = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<gpx version="1.1" creator="Trailpace" xmlns="http://www.topografix.com/GPX/1/1">',
            f"<metadata><name>{name} - plan de course</name><time>{_utc(start)}</time>"
-           f"<desc>Temps total {plan['total']} - effort {round(plan['pct'] * 100)} % de la CS</desc></metadata>"]
+           f"<desc>Temps total {plan['total']} - {_x(_pacing_summary(plan))}</desc></metadata>"]
 
     def wpt(lat, lon, ele, t_s, title, desc, sym):
         return (f'<wpt lat="{lat}" lon="{lon}"><ele>{ele}</ele><time>{_utc(start + timedelta(seconds=t_s))}</time>'
