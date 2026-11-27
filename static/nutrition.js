@@ -20,9 +20,9 @@
     $('#n_sex').value = prof.sex ?? ''; $('#n_habit').value = prof.habit_g_h ?? ''; $('#n_gi').value = prof.gi; $('#n_caf').value = prof.caffeine;
     $('#n_na').value = prof.sweat_na_mmol_l ?? '';
     const pr = $('#n_products'); pr.innerHTML = '';
-    prof.products.forEach(addProductRow);
+    prof.products.forEach(p => addProductRow(p));
     const ts = $('#n_tests'); ts.innerHTML = '';
-    prof.tests.forEach(addTestRow);
+    prof.tests.forEach(t => addTestRow(t));
     shareTotal();
   }
   function addProductRow(p = { name: '', type: 'gel', carbs_g: 25, sodium_mg: 0, volume_ml: 0, fructose_pct: 0, share_pct: 0 }, meta = null) {
@@ -34,11 +34,11 @@
       <td><input class="tin p_share" type="number" min="0" max="100" value="${p.share_pct}"></td><td><button class="btn danger" type="button">✕</button></td>`;
     tr.querySelector('button').onclick = () => { tr.remove(); shareTotal(); };
     tr.querySelector('.p_share').oninput = shareTotal;
-    if (meta) {
+    if (meta && typeof meta === 'object') {
       const nm = tr.querySelector('.p_name');
       nm.title = (meta.note ? meta.note + '\n' : '') + (meta.source ? 'Source : ' + meta.source : '');
       const map = { carbs: '.p_carbs', sodium: '.p_na', volume: '.p_vol', fructose: '.p_fru' };
-      meta.missing.forEach(k => { const i = tr.querySelector(map[k]); if (i) { i.classList.add('miss'); i.title = k === 'fructose' ? 'Ratio glucose:fructose non chiffré dans la base : à renseigner (0 par défaut)' : 'Non indiqué : à compléter avec ton emballage'; i.addEventListener('input', () => i.classList.remove('miss')); } });
+      (meta.missing || []).forEach(k => { const i = tr.querySelector(map[k]); if (i) { i.classList.add('miss'); i.title = k === 'fructose' ? 'Ratio glucose:fructose non chiffré dans la base : à renseigner (0 par défaut)' : 'Non indiqué : à compléter avec ton emballage'; i.addEventListener('input', () => i.classList.remove('miss')); } });
     }
     $('#n_products').appendChild(tr);
     return tr;
