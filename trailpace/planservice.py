@@ -19,8 +19,10 @@ START_DEFAULT = "2026-12-05T23:30"
 
 @lru_cache(maxsize=1)
 def _course_full():
+    from . import store
+    store.gpx_hydrate()
     r = C.analyse(GPX, aids_override=load_aids())
-    if os.path.exists(OSM_CACHE):
+    if store.doc_exists(OSM_CACHE):
         ways = O.fetch_ways(r["lat"], r["lon"], OSM_CACHE)
         factor, _ = O.technicality(r["lat"], r["lon"], ways)
     else:                                  # OSM pas encore téléchargé : terrain supposé standard

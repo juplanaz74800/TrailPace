@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Upload
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from trailpace import export, intervals, jobs, manage, nutrition, planservice, service, store
+from trailpace import cloud, export, intervals, jobs, manage, nutrition, planservice, service, store
 from trailpace.fit_import import list_files
 
 app = FastAPI(title="Trailpace")
@@ -42,24 +42,27 @@ manage.ON_CHANGE.append(_clear)
 @app.on_event("startup")
 def startup():
     store.ensure()
-    if os.path.exists(store.GPX) and not os.path.exists(store.OSM_CACHE):
+    if cloud.is_serverless():
+        return
+    if store.gpx_exists() and not store.doc_exists(store.OSM_CACHE):
         jobs.start("course", manage.prepare_course)
-    if list_files(store.FIT_DIR) and not os.path.exists(store.PROFILE_CACHE):
+    if list_files(store.FIT_DIR) and not store.doc_exists(store.PROFILE_CACHE):
         jobs.start("profile", manage.prepare_profile)
 
 
 # ---------------------------------------------------------------- lecture
 @app.get("/api/course")
 def course():
-    if not os.path.exists(store.GPX):
+    if not store.gpx_exists():
         raise HTTPException(404, "no_gpx")
     return _course()
 
 
 @app.get("/api/profile")
 def profile():
-    if not os.path.exists(store.PROFILE_CACHE):
-        raise HTTPException(404, "profile_pending" if jobs.JOBS.get("profile", {}).get("state") == "running" else "no_archive")
+    if not store.doc_exists(store.PROFILE_CACHE):
+        state = jobs.snapshot().get("profile", {}).get("state")
+        raise HTTPException(404, "profile_pending" if state == "running" else "no_archive")
     return service.profile_json()
 
 
@@ -67,9 +70,9 @@ def _plan_query(start: str = None, pct: float = None, target_h: float = None, ag
                 descent: float = 0.0, drift: float = None, drift_src: str = None, tech_sens: float = 1.0, night: float = 4.0, heat: float = 0.4,
                 alt_sens: float = 1.0, stops: str = None):
     """Paramètres du plan (communs à l'affichage et aux exports)."""
-    if not os.path.exists(store.GPX):
+    if not store.gpx_exists():
         raise HTTPException(404, "no_gpx")
-    if not os.path.exists(store.PROFILE_CACHE):
+    if not store.doc_exists(store.PROFILE_CACHE):
         raise HTTPException(404, "no_archive")
     try:
         stops_min = [float(x) for x in stops.split(",")] if stops else None
@@ -97,7 +100,7 @@ def plan_export(fmt: str, q: dict = Depends(_plan_query), nut: int = 1, carb: fl
     if fmt not in ("pdf", "gpx"):
         raise HTTPException(404, "Format inconnu (pdf ou gpx).")
     p = planservice.plan_json(q)
-    nut_plan = _nutrition_for(p, carb, fluid_pct, na_pct)[0] if nut and os.path.exists(store.NUTRITION) else None
+    nut_plan = _nutrition_for(p, carb, fluid_pct, na_pct)[0] if nut and store.doc_exists(store.NUTRITION) else None
     if fmt == "pdf":
         body, media = export.plan_pdf(p, nut_plan), "application/pdf"
     else:
@@ -173,12 +176,12 @@ def upload_gpx(file: UploadFile = File(...)):
 
 
 @app.post("/api/upload/archive")
-def upload_archive(files: list[UploadFile] = File(...), replace: bool = Form(False)):
+def upload_archive(files: list[UploadFile] = File(...), replace: bool = Form(False), finalize: bool = Form(True)):
     try:
         res = manage.save_archive([(f.filename or "", f.file) for f in files], replace=replace)
     except manage.UploadError as e:
         raise HTTPException(400, str(e))
-    res["started"] = jobs.start("profile", manage.prepare_profile)
+    res["started"] = jobs.start("profile", manage.prepare_profile) if finalize else False
     return res
 
 
@@ -195,7 +198,7 @@ async def put_settings(request: Request):
 @app.post("/api/recompute")
 def recompute():
     started = {"profile": jobs.start("profile", manage.prepare_profile)}
-    if os.path.exists(store.GPX):
+    if store.gpx_exists():
         started["course"] = jobs.start("course", manage.prepare_course)
     return started
 
@@ -228,7 +231,7 @@ def intervals_disconnect():
 # ---------------------------------------------------------------- ravitos
 @app.get("/api/aids")
 def get_aids():
-    if not os.path.exists(store.GPX):
+    if not store.gpx_exists():
         raise HTTPException(404, "no_gpx")
     return manage.get_aids()
 

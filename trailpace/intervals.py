@@ -17,30 +17,23 @@ RUN_TYPES = {"Run", "TrailRun", "VirtualRun", "TrackRun"}
 
 
 def load_config():
-    if not os.path.exists(store.INTERVALS):
-        return {}
-    try:
-        with open(store.INTERVALS, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
+    cfg = store.read_json(store.INTERVALS, default={})
+    return cfg if isinstance(cfg, dict) else {}
 
 
 def save_config(athlete_id, api_key, last_sync=None):
-    os.makedirs(store.DATA, exist_ok=True)
     cfg = load_config()
     cfg["athlete_id"] = (athlete_id or cfg.get("athlete_id") or "0").strip()
     if api_key:
         cfg["api_key"] = api_key.strip()
     if last_sync is not None:
         cfg["last_sync"] = last_sync
-    with open(store.INTERVALS, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False)
+    store.write_json(store.INTERVALS, cfg, ensure_ascii=False)
     return cfg
 
 
 def clear_config():
-    store.remove(store.INTERVALS)
+    store.doc_remove(store.INTERVALS)
 
 
 def public_status():
@@ -73,10 +66,8 @@ def _download_one(act_id, name, auth):
             data = gzip.decompress(data)
         except Exception:
             ext = ".fit.gz"
-    dest = os.path.join(store.FIT_DIR, f"{act_id}_{_safe(name)}{ext}")
-    with open(dest, "wb") as f:
-        f.write(data)
-    return dest
+    filename = f"{act_id}_{_safe(name)}{ext}"
+    return store.activity_put_bytes(filename, data, ".fit")
 
 
 def sync(athlete_id=None, api_key=None, days=365, replace=False, progress=None):
@@ -112,12 +103,11 @@ def sync(athlete_id=None, api_key=None, days=365, replace=False, progress=None):
     acts = [a for a in r.json() if a.get("type") in RUN_TYPES and a.get("id")]
     store.ensure()
     if replace:
-        for p in list_files(store.FIT_DIR):
-            os.remove(p)
+        store.activity_clear_all()
 
     existing_ids = set()
-    for p in list_files(store.FIT_DIR):
-        base = os.path.basename(p)
+    for it in store.activity_list_meta():
+        base = it["filename"]
         if "_" in base:
             existing_ids.add(base.split("_", 1)[0])
 

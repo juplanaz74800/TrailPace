@@ -254,7 +254,9 @@ def _workers(n_files):
     return max(1, min(8, (os.cpu_count() or 2) - 1, n_files // 8))
 
 
-START_CACHE = "data/.start_cache.json"
+from . import store
+
+START_CACHE = store.START_CACHE
 
 
 def _start_one(path):
@@ -263,13 +265,9 @@ def _start_one(path):
 
 def read_starts(files):
     """Dates de début de tous les fichiers : cache disque (nom, taille, date de modification) + lecture parallèle des nouveaux."""
-    cache = {}
-    if os.path.exists(START_CACHE):
-        try:
-            with open(START_CACHE, encoding="utf-8") as f:
-                cache = json.load(f)
-        except Exception:
-            cache = {}
+    cache = store.read_json(START_CACHE, default={})
+    if not isinstance(cache, dict):
+        cache = {}
     sig = {p: (os.path.getsize(p), int(os.path.getmtime(p))) for p in files}
     todo = [p for p in files if cache.get(os.path.basename(p), [None])[:2] != list(sig[p])]
     if todo:
@@ -287,10 +285,8 @@ def read_starts(files):
         for p, st in zip(todo, res):
             cache[os.path.basename(p)] = [sig[p][0], sig[p][1], st]
         try:
-            os.makedirs(os.path.dirname(START_CACHE), exist_ok=True)
-            with open(START_CACHE, "w", encoding="utf-8") as f:
-                json.dump(cache, f)
-        except OSError:
+            store.write_json(START_CACHE, cache)
+        except Exception:
             pass
     return {p: cache[os.path.basename(p)][2] for p in files}
 

@@ -59,6 +59,16 @@ def _copy_capped(src, dest, cap):
     return True
 
 
+def _unique_name(existing_set, name):
+    root, ext = os.path.splitext(name)
+    cand, i = name, 1
+    while cand in existing_set:
+        cand = f"{root}_{i}{ext}"
+        i += 1
+    existing_set.add(cand)
+    return cand
+
+
 # ---------------------------------------------------------------- GPX de course
 def save_gpx(fileobj, filename):
     os.makedirs(store.DATA, exist_ok=True)
@@ -77,9 +87,12 @@ def save_gpx(fileobj, filename):
     if np.isnan(ele).mean() > 0.2:
         store.remove(tmp)
         raise UploadError("Ce GPX n'a pas d'altitude : le profil et le plan de course en ont besoin.")
-    os.replace(tmp, store.GPX)
-    store.remove(store.OSM_CACHE)       # la technicité est propre à la trace
-    store.remove(store.AIDS)            # nouveaux ravitos à détecter
+    with open(tmp, "rb") as f:
+        raw = f.read()
+    store.remove(tmp)
+    store.gpx_save_bytes(raw)
+    store.doc_remove(store.OSM_CACHE)       # la technicité est propre à la trace
+    store.doc_remove(store.AIDS)            # nouveaux ravitos à détecter
     invalidate()
     return {"name": name, "km": float(d[-1] / 1000), "points": int(len(lat)), "waypoints": len(wps)}
 
@@ -89,7 +102,19 @@ def _accepted(low):
     return _base_ext(low) in store.ACTIVITY_EXT
 
 
-def _extract_zip(fileobj):
+def _read_capped(src, cap):
+    buf = bytearray()
+    while True:
+        chunk = src.read(1024 * 1024)
+        if not chunk:
+            break
+        if len(buf) + len(chunk) > cap:
+            return None
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+def _extract_zip(fileobj, existing_set):
     saved = skipped = 0
     total = 0
     try:
@@ -107,9 +132,11 @@ def _extract_zip(fileobj):
         total += info.file_size
         if total > store.MAX_ZIP_TOTAL:
             raise UploadError("Archive trop volumineuse une fois décompressée (maximum 2 Go).")
-        dest = _unique(store.FIT_DIR, _safe_name(info.filename))   # on ne reprend jamais le chemin de l'archive
+        fname = _unique_name(existing_set, _safe_name(info.filename))   # on ne reprend jamais le chemin de l'archive
         with zf.open(info) as src:
-            if _copy_capped(src, dest, store.MAX_FILE_BYTES):
+            data = _read_capped(src, store.MAX_FILE_BYTES)
+            if data is not None:
+                store.activity_put_bytes(fname, data, _base_ext(low))
                 saved += 1
             else:
                 skipped += 1
@@ -120,31 +147,35 @@ def save_archive(items, replace=False):
     """items : [(nom, fichier)] — .zip, .fit, .gpx, .tcx (et .gz de ceux-ci)."""
     store.ensure()
     if replace:
-        for p in list_files(store.FIT_DIR):
-            os.remove(p)
+        store.activity_clear_all()
+    existing_set = {it["filename"] for it in store.activity_list_meta()}
     saved = skipped = 0
     for name, f in items:
         low = name.lower()
         if low.endswith(".zip"):
-            s, k = _extract_zip(f)
+            s, k = _extract_zip(f, existing_set)
         elif _accepted(low):
-            dest = _unique(store.FIT_DIR, _safe_name(name))
-            s, k = (1, 0) if _copy_capped(f, dest, store.MAX_FILE_BYTES) else (0, 1)
+            data = _read_capped(f, store.MAX_FILE_BYTES)
+            if data is not None:
+                fname = _unique_name(existing_set, _safe_name(name))
+                store.activity_put_bytes(fname, data, _base_ext(low))
+                s, k = 1, 0
+            else:
+                s, k = 0, 1
         else:
             s, k = 0, 1
         saved += s
         skipped += k
     if saved == 0:
         raise UploadError("Aucune activité (.fit, .gpx, .tcx) trouvée dans ce dépôt.")
-    store.remove(store.PROFILE_CACHE)
+    store.doc_remove(store.PROFILE_CACHE)
     invalidate()
     return {"saved": saved, "skipped": skipped}
 
 
 def clear_archive():
-    for p in list_files(store.FIT_DIR):
-        os.remove(p)
-    store.remove(store.PROFILE_CACHE)
+    store.activity_clear_all()
+    store.doc_remove(store.PROFILE_CACHE)
     invalidate()
 
 
@@ -157,17 +188,15 @@ def set_window(days):
         raise UploadError("Période non prévue (6 mois, 1 an, 2 ans ou tout).")
     s = service.load_settings()
     s["window_days"] = days
-    os.makedirs(store.DATA, exist_ok=True)
-    with open(store.SETTINGS, "w", encoding="utf-8") as f:
-        json.dump(s, f)
-    store.remove(store.PROFILE_CACHE)
+    store.write_json(store.SETTINGS, s)
+    store.doc_remove(store.PROFILE_CACHE)
     invalidate()
 
 
 # ---------------------------------------------------------------- ravitos
 def get_aids():
     r = _course_summary()
-    return {"manual": os.path.exists(store.AIDS), "total_km": r["total_km"],
+    return {"manual": store.doc_exists(store.AIDS), "total_km": r["total_km"],
             "aids": [{"name": a["name"], "km": round(a["km"], 2), "cutoff": a.get("cutoff")} for a in r["aid_stations"]]}
 
 
@@ -182,55 +211,57 @@ def set_aids(aids):
         if not 0.2 < km < total - 0.5:
             raise UploadError(f"Ravito à {km:g} km : il doit être entre 0,2 et {total - 0.5:.1f} km (la trace fait {total:.1f} km).")
         clean.append({"name": str(a.get("name") or "Ravitaillement")[:60], "km": km, "cutoff": str(a.get("cutoff") or "")[:12]})
-    with open(store.AIDS, "w", encoding="utf-8") as f:
-        json.dump(clean, f, ensure_ascii=False)
+    store.write_json(store.AIDS, clean, ensure_ascii=False)
     invalidate()
 
 
 def reset_aids():
-    store.remove(store.AIDS)
+    store.doc_remove(store.AIDS)
     invalidate()
 
 
 # ---------------------------------------------------------------- statut
 def _course_summary():
     if "course" not in _summary:
+        store.gpx_hydrate()
         _summary["course"] = C.analyse(store.GPX, aids_override=service.load_aids())
     return _summary["course"]
 
 
 def status():
-    out = {"jobs": jobs.snapshot(), "gpx": {"present": os.path.exists(store.GPX)}, "archive": {},
+    out = {"jobs": jobs.snapshot(), "gpx": {"present": store.gpx_exists()}, "archive": {},
            "intervals": intervals.public_status(),
            "where": {"code": os.path.dirname(os.path.abspath(__file__)), "cwd": os.getcwd()}}
     if out["gpx"]["present"]:
         try:
             r = _course_summary()
             out["gpx"].update(name=r["name"].replace("�", "é"), km=round(r["total_km"], 1), gain=round(r["gain"]),
-                              loss=round(r["loss"]), aids=len(r["aid_stations"]), osm=os.path.exists(store.OSM_CACHE),
-                              aids_manual=os.path.exists(store.AIDS), mtime=os.path.getmtime(store.GPX))
+                              loss=round(r["loss"]), aids=len(r["aid_stations"]), osm=store.doc_exists(store.OSM_CACHE),
+                              aids_manual=store.doc_exists(store.AIDS), mtime=store.gpx_mtime())
         except Exception as e:
             out["gpx"]["error"] = str(e)
-    files = list_files(store.FIT_DIR) if os.path.isdir(store.FIT_DIR) else []
+    meta_files = store.activity_list_meta()
     exts = {}
-    for p in files:
-        exts[_base_ext(p)] = exts.get(_base_ext(p), 0) + 1
-    out["archive"] = {"files": len(files), "by_type": exts, "profile_ready": os.path.exists(store.PROFILE_CACHE),
+    for it in meta_files:
+        exts[it["ext"]] = exts.get(it["ext"], 0) + 1
+    profile_ready = store.doc_exists(store.PROFILE_CACHE)
+    out["archive"] = {"files": len(meta_files), "by_type": exts, "profile_ready": profile_ready,
                       "window_days": service.load_settings()["window_days"]}
-    if out["archive"]["profile_ready"]:
-        with open(store.PROFILE_CACHE, encoding="utf-8") as f:
-            pr = json.load(f)
-        out["archive"].update(n_runs=pr["n_runs"], span_days=pr["span_days"], longest_h=pr["longest_h"],
-                              files_selected=pr.get("files_selected"), period_start=pr.get("period_start"),
-                              period_end=pr.get("period_end"), mtime=os.path.getmtime(store.PROFILE_CACHE))
+    if profile_ready:
+        pr = store.read_json(store.PROFILE_CACHE, default={}) or {}
+        if pr:
+            out["archive"].update(n_runs=pr.get("n_runs"), span_days=pr.get("span_days"), longest_h=pr.get("longest_h"),
+                                  files_selected=pr.get("files_selected"), period_start=pr.get("period_start"),
+                                  period_end=pr.get("period_end"), mtime=store.doc_mtime(store.PROFILE_CACHE))
     return out
 
 
 # ---------------------------------------------------------------- tâches
 def prepare_course(report):
     report(0.03, "Analyse de la trace…")
+    store.gpx_hydrate()
     r = C.analyse(store.GPX, aids_override=service.load_aids())
-    if not os.path.exists(store.OSM_CACHE):
+    if not store.doc_exists(store.OSM_CACHE):
         report(0.08, "Téléchargement de la technicité OpenStreetMap…")
         try:
             O.fetch_ways(r["lat"], r["lon"], store.OSM_CACHE, progress=lambda x: report(0.08 + 0.85 * x))
@@ -240,15 +271,15 @@ def prepare_course(report):
 
 
 def prepare_profile(report):
-    store.remove(store.PROFILE_CACHE)
+    store.doc_remove(store.PROFILE_CACHE)
     service.profile_json(force=True, progress=report)
     invalidate()
 
 
 def prepare_intervals(athlete_id, api_key, days, replace, report):
     res = intervals.sync(athlete_id=athlete_id, api_key=api_key, days=days, replace=replace, progress=report)
-    if res["downloaded"] > 0 or replace or not os.path.exists(store.PROFILE_CACHE):
-        if list_files(store.FIT_DIR):
+    if res["downloaded"] > 0 or replace or not store.doc_exists(store.PROFILE_CACHE):
+        if store.activity_list_meta():
             prepare_profile(lambda frac, msg=None, **k: report(0.70 + 0.30 * frac, msg, **k))
         report(1.0, f"Synchronisé : {res['downloaded']} nouvelle(s) activité(s) sur {res['found']}.", final=True)
     else:

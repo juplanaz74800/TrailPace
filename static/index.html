@@ -478,11 +478,18 @@ function renderStatus(s){
 }
 $('#icu_id').oninput=e=>{e.target.dataset.edited='1';};
 $('#b_icu_sync').onclick=async()=>{
-  $('#icu_msg').textContent='';
-  const r=await fetch('/api/intervals/sync',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({athlete_id:$('#icu_id').value,api_key:$('#icu_key').value,days:Number($('#icu_days').value),replace:$('#arc_replace').checked})});
-  if(!r.ok){const b=await r.json().catch(()=>({}));$('#icu_msg').innerHTML=`<span class="err">${esc(b.detail||'Erreur')}</span>`;return;}
-  $('#icu_key').value=''; lastRunning=true; poll();
+  $('#icu_msg').innerHTML='<span class="mute">Synchronisation et calcul du profil en cours… (peut prendre quelques dizaines de secondes)</span>';
+  $('#b_icu_sync').disabled=true;
+  try{
+    const r=await fetch('/api/intervals/sync',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({athlete_id:$('#icu_id').value,api_key:$('#icu_key').value,days:Number($('#icu_days').value),replace:$('#arc_replace').checked})});
+    if(!r.ok){const b=await r.json().catch(()=>({}));$('#icu_msg').innerHTML=`<span class="err">${esc(b.detail||'Erreur')}</span>`;return;}
+    $('#icu_key').value=''; lastRunning=true; poll();
+  }catch(e){
+    $('#icu_msg').innerHTML=`<span class="err">${esc(e.message||'Erreur réseau')}</span>`;
+  }finally{
+    $('#b_icu_sync').disabled=false;
+  }
 };
 $('#b_icu_del').onclick=async()=>{if(confirm('Supprimer la clé API Intervals.icu enregistrée ?')){await fetch('/api/intervals',{method:'DELETE'});poll();}};
 let pollTimer=null;
@@ -512,8 +519,29 @@ wireDrop('drop_gpx','in_gpx',async files=>{
   catch(e){poll().then(()=>$('#gpx_state').insertAdjacentHTML('afterbegin',`<div class="err state">${esc(e)}</div>`));}
 });
 wireDrop('drop_arc','in_arc',async files=>{
-  if(!files.length) return; const fd=new FormData(); files.forEach(f=>fd.append('files',f)); fd.append('replace',$('#arc_replace').checked);
-  try{await upload('/api/upload/archive',fd,p=>sending('#arc_state',p)); lastRunning=true; poll();}
+  if(!files.length) return;
+  const MAX_BATCH=2.5*1024*1024;
+  const batches=[]; let cur=[], sz=0;
+  for(const f of files){
+    if(f.size>4*1024*1024 && f.name.toLowerCase().endsWith('.zip')){
+      $('#arc_state').innerHTML='<div class="err state">Archive ZIP trop volumineuse pour un envoi direct (&gt; 4 Mo). Décompresse-la et sélectionne les fichiers .fit/.gpx/.tcx, ou synchronise via Intervals.icu.</div>';
+      return;
+    }
+    if(cur.length && sz+f.size>MAX_BATCH){ batches.push(cur); cur=[]; sz=0; }
+    cur.push(f); sz+=f.size;
+  }
+  if(cur.length) batches.push(cur);
+  const replace=$('#arc_replace').checked;
+  try{
+    for(let i=0;i<batches.length;i++){
+      const fd=new FormData();
+      batches[i].forEach(f=>fd.append('files',f));
+      fd.append('replace',i===0?replace:false);
+      fd.append('finalize',i===batches.length-1);
+      await upload('/api/upload/archive',fd,p=>sending('#arc_state',(i+p)/batches.length));
+    }
+    lastRunning=true; poll();
+  }
   catch(e){poll().then(()=>$('#arc_state').insertAdjacentHTML('afterbegin',`<div class="err state">${esc(e)}</div>`));}
 });
 

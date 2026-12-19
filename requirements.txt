@@ -8,3 +8,5 @@ fitdecode
 defusedxml
 requests
 reportlab
+psycopg2-binary
+vercel

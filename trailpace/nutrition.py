@@ -34,7 +34,7 @@ DEFAULT_PROFILE = {"weight_kg": None, "height_cm": None, "age": None, "sex": Non
 
 # ------------------------------------------------------------------ catalogue des produits (fichier CSV de l'utilisateur)
 CATALOG_BUNDLED = os.path.join(os.path.dirname(__file__), "catalog.csv")
-CATALOG_USER = os.path.join(store.DATA, "catalog.csv")          # remplace le fichier fourni s'il existe
+CATALOG_USER = store.CATALOG_USER          # remplace le fichier fourni s'il existe
 CATALOG_ECARTS = os.path.join(os.path.dirname(__file__), "catalog_ecarts.json")
 _TYPES = {"boisson": "drink", "boissons": "drink", "gel": "gel", "gels": "gel", "barre": "bar", "barres": "bar", "gomme": "chew", "gommes": "chew",
           "pate": "chew", "pates": "chew", "pate de fruit": "chew", "chews": "chew", "electrolyte": "electrolyte", "electrolytes": "electrolyte",
@@ -120,12 +120,17 @@ def parse_catalog_csv(text):
 
 def load_catalog():
     """Catalogue des produits : data/catalog.csv s'il existe (fichier de l'utilisateur), sinon le fichier fourni avec l'application."""
-    path = CATALOG_USER if os.path.exists(CATALOG_USER) else CATALOG_BUNDLED
-    mt = os.path.getmtime(path)
+    has_user = store.doc_exists(CATALOG_USER)
+    path = CATALOG_USER if has_user else CATALOG_BUNDLED
+    mt = store.doc_mtime(CATALOG_USER) if has_user else os.path.getmtime(CATALOG_BUNDLED)
     if _cache.get("key") == (path, mt):
         return _cache["val"]
-    with open(path, encoding="utf-8-sig") as f:
-        products, ignored = parse_catalog_csv(f.read())
+    if has_user:
+        raw_text = store.doc_read(CATALOG_USER)
+        products, ignored = parse_catalog_csv(raw_text)
+    else:
+        with open(CATALOG_BUNDLED, encoding="utf-8-sig") as f:
+            products, ignored = parse_catalog_csv(f.read())
     brands = {}
     for p in products:
         b = brands.setdefault(p["brand"], {"site": "", "country": p["country"], "n": 0})
@@ -152,24 +157,22 @@ def save_catalog_csv(raw):
     products, ignored = parse_catalog_csv(text)
     if not products:
         raise ValueError("Aucun produit exploitable (types reconnus : Boisson, Gel, Barre, Gomme, Électrolyte, Purée).")
-    os.makedirs(store.DATA, exist_ok=True)
-    with open(CATALOG_USER, "w", encoding="utf-8") as f:
-        f.write(text)
+    store.doc_write(CATALOG_USER, text)
     _cache.clear()
     return len(products), ignored
 
 
 def reset_catalog():
-    store.remove(CATALOG_USER)
+    store.doc_remove(CATALOG_USER)
     _cache.clear()
 
 
 # ------------------------------------------------------------------ persistance
 def load_profile():
     p = json.loads(json.dumps(DEFAULT_PROFILE))
-    if os.path.exists(store.NUTRITION):
-        with open(store.NUTRITION, encoding="utf-8") as f:
-            p.update(json.load(f))
+    saved = store.read_json(store.NUTRITION)
+    if isinstance(saved, dict):
+        p.update(saved)
     return p
 
 
@@ -211,9 +214,7 @@ def save_profile(data):
     for t in data.get("tests", p["tests"]):
         tests.append(clean_test(t))
     out["tests"] = tests
-    os.makedirs(store.DATA, exist_ok=True)
-    with open(store.NUTRITION, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False)
+    store.write_json(store.NUTRITION, out, ensure_ascii=False)
     return out
 
 

@@ -68,9 +68,11 @@ def _fetch_chunk(part):
 
 def fetch_ways(lat, lon, cache_path=None, every=4, chunk=30, workers=3, progress=None):
     """Télécharge les chemins OSM à moins de 25 m de la trace, par morceaux de ~3 km, en parallèle."""
-    if cache_path and os.path.exists(cache_path):
-        with open(cache_path, encoding="utf-8") as f:
-            return json.load(f)
+    from . import store
+    if cache_path:
+        cached = store.read_json(cache_path)
+        if cached is not None:
+            return cached
     from concurrent.futures import ThreadPoolExecutor
     pts = list(zip(lat[::every], lon[::every]))
     parts = [pts[max(0, k - 1):k + chunk] for k in range(0, len(pts), chunk)]
@@ -84,8 +86,7 @@ def fetch_ways(lat, lon, cache_path=None, every=4, chunk=30, workers=3, progress
                     seen.add(el["id"])
                     data.append(el)
     if cache_path and data:
-        with open(cache_path, "w", encoding="utf-8") as f:
-            json.dump(data, f)
+        store.write_json(cache_path, data)
     return data
 
 

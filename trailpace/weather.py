@@ -9,11 +9,13 @@ from datetime import date, datetime, timedelta
 import numpy as np
 import requests
 
+from . import store
+
 ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 FORECAST = "https://api.open-meteo.com/v1/forecast"
 VARS = "temperature_2m,precipitation,wind_speed_10m,cloud_cover"
 VAR_LIST = VARS.split(",")
-CACHE = "data/weather_cache.json"
+CACHE = store.WEATHER_CACHE
 FORECAST_DAYS = 15          # dernier jour de prévision = aujourd'hui + 15
 CACHE_MAX = 12
 
@@ -80,13 +82,9 @@ def fetch(points, start_dt, hours=24, years=5, today=None):
     now = datetime.now()
     stamp = f"{now:%Y-%m-%d}-{now.hour // 3}" if in_window else today.isoformat()   # les prévisions sont rafraîchies toutes les 3 h
     key = f"{start_dt.isoformat()}|{hours}|{stamp}|" + ";".join(f"{a:.3f},{b:.3f}" for a, b, _ in points)
-    cache = {}
-    if os.path.exists(CACHE):
-        try:
-            with open(CACHE, encoding="utf-8") as f:
-                cache = json.load(f)
-        except (OSError, ValueError):
-            cache = {}
+    cache = store.read_json(CACHE, default={})
+    if not isinstance(cache, dict):
+        cache = {}
     if key in cache:
         return cache[key]
 
@@ -124,10 +122,11 @@ def fetch(points, start_dt, hours=24, years=5, today=None):
     else:
         out["source"] = (f"prévisions Open-Meteo jusqu'au {datetime.fromisoformat(out['forecast_until']):%d/%m à %Hh}, "
                          f"puis climatologie ({years} dernières années)")
-    os.makedirs("data", exist_ok=True)
     cache[key] = out
     for old in list(cache)[:-CACHE_MAX]:
         del cache[old]
-    with open(CACHE, "w", encoding="utf-8") as f:
-        json.dump(cache, f)
+    try:
+        store.write_json(CACHE, cache)
+    except OSError:
+        pass
     return out

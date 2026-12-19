@@ -8,14 +8,15 @@ from . import osm as O
 from . import profile as P
 from .fit_import import load_archive
 
+from . import store
 from .store import AIDS, DEFAULT_SETTINGS, FIT_DIR, GPX, NUTRITION, OSM_CACHE, PROFILE_CACHE, SETTINGS
 
 
 def load_settings():
     s = dict(DEFAULT_SETTINGS)
-    if os.path.exists(SETTINGS):
-        with open(SETTINGS, encoding="utf-8") as f:
-            s.update(json.load(f))
+    saved = store.read_json(SETTINGS)
+    if isinstance(saved, dict):
+        s.update(saved)
     return s
 
 
@@ -25,16 +26,14 @@ def _r(x, n=1):
 
 def load_aids():
     """Ravitos saisis à la main (remplacent la détection automatique), ou None."""
-    if not os.path.exists(AIDS):
-        return None
-    with open(AIDS, encoding="utf-8") as f:
-        return json.load(f)
+    return store.read_json(AIDS, default=None)
 
 
 def course_json():
+    store.gpx_hydrate()
     r = C.analyse(GPX, aids_override=load_aids())
     tech = None
-    if os.path.exists(OSM_CACHE):
+    if store.doc_exists(OSM_CACHE):
         ways = O.fetch_ways(r["lat"], r["lon"], OSM_CACHE)
         factor, kind = O.technicality(r["lat"], r["lon"], ways)
         tech = {"factor": factor, "kind": kind}
@@ -76,10 +75,12 @@ def course_json():
 
 def profile_json(force=False, progress=None):
     """Profil coureur (mis en cache). progress(fraction, message) facultatif pour le suivi."""
-    if os.path.exists(PROFILE_CACHE) and not force:
-        with open(PROFILE_CACHE, encoding="utf-8") as f:
-            return json.load(f)
+    if not force:
+        cached = store.read_json(PROFILE_CACHE)
+        if cached is not None:
+            return cached
     rep = progress or (lambda *a, **k: None)
+    store.activity_hydrate_all(progress=rep)
     rep(0.0, "Lecture des fichiers…")
     meta = {}
     window_days = int(load_settings()["window_days"])
@@ -106,13 +107,8 @@ def profile_json(force=False, progress=None):
         sessions.append({"start": s["start"], "dur_h": round(s["duration_s"] / 3600, 2), "dist_km": round(s["dist_km"], 1),
                          "gain": round(s["gain"]), "kcal_per_kg": round(kcal_kg, 2)})
     hrm = P.hr_model(wl, hrmax)
-    weight_kg = None
-    if os.path.exists(NUTRITION):
-        try:
-            with open(NUTRITION, encoding="utf-8") as f:
-                weight_kg = json.load(f).get("weight_kg")
-        except Exception:
-            pass
+    nut = store.read_json(NUTRITION)
+    weight_kg = nut.get("weight_kg") if isinstance(nut, dict) else None
 
     cs_kmh = _r(cm.get("gap_cs", 0) * 3.6)
     d_prime_m = _r(cm.get("gap_dprime"), 0)
@@ -176,7 +172,5 @@ def profile_json(force=False, progress=None):
         "total_hr_h": hr_cz["total_hr_h"],
         "resilience": resil,
     }
-    os.makedirs("data", exist_ok=True)
-    with open(PROFILE_CACHE, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False)
+    store.write_json(PROFILE_CACHE, out, ensure_ascii=False)
     return out
