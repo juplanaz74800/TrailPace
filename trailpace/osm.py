@@ -7,7 +7,12 @@ import numpy as np
 import requests
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
-MIRRORS = ["https://overpass.openstreetmap.fr/api/interpreter", OVERPASS, "https://overpass.private.coffee/api/interpreter"]
+MIRRORS = [
+    "https://overpass.openstreetmap.fr/api/interpreter",
+    OVERPASS,
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+]
 
 # Coefficient de ralentissement (1.0 = roulant). Valeurs de départ, à calibrer sur les données de l'athlète.
 SURFACE_FACTOR = {
@@ -46,41 +51,64 @@ def way_factor(tags):
     return f
 
 
-def _query(points):
+def _query(points, radius=35, q_timeout=20):
     poly = ",".join(f"{la:.5f},{lo:.5f}" for la, lo in points)
-    return f"""[out:json][timeout:60];
-way["highway"](around:25,{poly});
+    return f"""[out:json][timeout:{q_timeout}];
+way["highway"](around:{radius},{poly});
 out tags geom;"""
 
 
-def _fetch_chunk(part):
-    for attempt in range(8):
+def _fetch_chunk(part, start_idx=0, deadline=None, attempts=3, http_timeout=25):
+    query = _query(part)
+    headers = {"User-Agent": "trailpace/0.2 (course planning)"}
+    for attempt in range(attempts):
+        if deadline is not None and time.monotonic() >= deadline:
+            raise TimeoutError("Overpass : délai global dépassé")
+        mirror = MIRRORS[(start_idx + attempt) % len(MIRRORS)]
+        req_timeout = http_timeout
+        if deadline is not None:
+            rem = deadline - time.monotonic()
+            if rem <= 2:
+                raise TimeoutError("Overpass : délai global dépassé")
+            req_timeout = min(http_timeout, rem)
         try:
-            r = requests.post(MIRRORS[attempt % len(MIRRORS)], data={"data": _query(part)}, timeout=90,
-                              headers={"User-Agent": "trailpace/0.1 (course planning)"})
+            r = requests.post(mirror, data={"data": query}, timeout=req_timeout, headers=headers)
             if r.status_code == 200:
-                return r.json()["elements"]
+                return r.json().get("elements", [])
+            if r.status_code == 429 or r.status_code >= 500:
+                time.sleep(min(1.5 * (attempt + 1), 3.0))
+                continue
         except (requests.RequestException, ValueError):
-            pass
-        time.sleep(3 * (attempt + 1))
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError("Overpass : délai global dépassé")
+            time.sleep(min(1.0 * (attempt + 1), 2.0))
     raise RuntimeError("Overpass indisponible")
 
 
-def fetch_ways(lat, lon, cache_path=None, every=4, chunk=30, workers=3, progress=None):
-    """Télécharge les chemins OSM à moins de 25 m de la trace, par morceaux de ~3 km, en parallèle."""
-    from . import store
+def fetch_ways(lat, lon, cache_path=None, every=8, chunk=80, workers=4, progress=None, deadline_s=None):
+    """Télécharge les chemins OSM proches de la trace, par larges tronçons répartis sur les miroirs."""
+    from . import cloud, store
     if cache_path:
         cached = store.read_json(cache_path)
         if cached is not None:
             return cached
-    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     pts = list(zip(lat[::every], lon[::every]))
+    if len(pts) > 1 and pts[-1] != (lat[-1], lon[-1]):
+        pts.append((lat[-1], lon[-1]))
     parts = [pts[max(0, k - 1):k + chunk] for k in range(0, len(pts), chunk)]
+    if deadline_s is None:
+        deadline_s = 45.0 if cloud.is_serverless() else 180.0
+    deadline = time.monotonic() + deadline_s
     seen, data = set(), []
-    with ThreadPoolExecutor(workers) as ex:
-        for i, elements in enumerate(ex.map(_fetch_chunk, parts), 1):
+    done = 0
+    with ThreadPoolExecutor(max_workers=min(workers, max(1, len(parts)))) as ex:
+        futs = [ex.submit(_fetch_chunk, part, i, deadline) for i, part in enumerate(parts)]
+        for fut in as_completed(futs):
+            done += 1
             if progress:
-                progress(i / len(parts))
+                progress(done / len(parts))
+            elements = fut.result()
             for el in elements:
                 if el["id"] not in seen:
                     seen.add(el["id"])

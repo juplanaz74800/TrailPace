@@ -58,7 +58,14 @@ def start(name, fn):
 def snapshot():
     if cloud.db_enabled():
         try:
-            return cloud.job_snapshot()
+            snap = cloud.job_snapshot()
+            now = time.time()
+            # Si un job serverless a expiré (ex. timeout 300s), ne pas laisser l'UI bloquée en "running"
+            for name, j in snap.items():
+                if j.get("state") == "running" and j.get("started") and (now - j["started"] > 310):
+                    j["state"] = "error"
+                    j["message"] = "Délai dépassé sur le serveur (relance le traitement)."
+            return snap
         except Exception:
             pass
     return {k: dict(v) for k, v in JOBS.items()}
