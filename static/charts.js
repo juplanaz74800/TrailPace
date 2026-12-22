@@ -1,13 +1,14 @@
 /* Graphiques Trailpace : thème commun + une fonction par graphique. Expose window.Charts. */
 (function () {
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-  const FONT = 'system-ui,"Segoe UI",Roboto,sans-serif';
+  const FONT = '"IBM Plex Sans", system-ui, "Segoe UI", sans-serif';
+  const MONO = '"IBM Plex Mono", ui-monospace, SFMono-Regular, monospace';
   const CFG = { displayModeBar: false, responsive: true };
-  const C = { green: '#12b76a', amber: '#f79009', red: '#d92d20', blue: '#2e90fa', navy: '#1849a9' };
+  const C = { green: '#3d8c6f', amber: '#c97a2b', red: '#b44336', blue: '#2563a8', navy: '#1d4f8a', sage: '#6aa38d', stone: '#73737a' };
   const fr = (x, n = 0) => x == null ? '–' : Number(x).toLocaleString('fr-FR', { minimumFractionDigits: n, maximumFractionDigits: n });
   const hm = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`; };
   const pace = v => { const m = Math.floor(v), s = Math.round((v - m) * 60); return s === 60 ? `${m + 1}'00` : `${m}'${String(s).padStart(2, '0')}`; };
-  const theme = () => ({ ink: css('--ink'), mute: css('--mute'), line: css('--line'), acc: css('--acc'), card: css('--card'), warn: css('--warn') });
+  const theme = () => ({ ink: css('--ink'), mute: css('--mute'), line: css('--line'), acc: css('--acc'), card: css('--card'), warn: css('--warn'), pos: css('--pos'), neg: css('--neg') });
 
   function layout(extra) {
     const t = theme();
@@ -22,7 +23,7 @@
     const t = theme();
     const o = Object.assign({
       gridcolor: t.line, gridwidth: 1, zeroline: false, showline: false, ticks: 'outside', ticklen: 4,
-      tickcolor: t.line, tickfont: { size: 11, color: t.mute }, automargin: true,
+      tickcolor: t.line, tickfont: { family: MONO, size: 11, color: t.mute }, automargin: true,
     }, extra);
     if (typeof extra.title === 'string') o.title = { text: extra.title, font: { size: 12, color: t.mute }, standoff: 8 };
     return o;
@@ -35,13 +36,13 @@
 
   const slopeCol = g => {
     const a = Math.abs(g);
-    if (a < 2) return 'rgb(18,183,106)';
+    if (a < 2) return 'rgb(61,140,111)';
     const t = Math.round(Math.min((a - 2) / 18, 1) * Q) / Q;
-    return g > 0 ? rgb(lerp(hex('#fedf89'), hex('#b42318'), t)) : rgb(lerp(hex('#b2ddff'), hex('#1849a9'), t));
+    return g > 0 ? rgb(lerp(hex('#e6c28b'), hex('#9e3328'), t)) : rgb(lerp(hex('#9ec1e5'), hex('#1d4f8a'), t));
   };
   const techCol = f => {
     const t = Math.round(Math.min(Math.max((f - 1) / 0.5, 0), 1) * Q) / Q;
-    return t < 0.5 ? rgb(lerp(hex('#12b76a'), hex('#fdb022'), t * 2)) : rgb(lerp(hex('#fdb022'), hex('#b42318'), (t - 0.5) * 2));
+    return t < 0.5 ? rgb(lerp(hex('#3d8c6f'), hex('#d9822b'), t * 2)) : rgb(lerp(hex('#d9822b'), hex('#9e3328'), (t - 0.5) * 2));
   };
 
   /* ---------- 1. Profil altimétrique coloré (pente ou technicité) ---------- */
@@ -86,7 +87,7 @@
 
   /* ---------- 2. Répartition de la distance par pente ---------- */
   const CLS = ['Descente raide<br>< −15 %', 'Descente<br>−15 à −8 %', 'Descente douce<br>−8 à −3 %', 'Roulant<br>±3 %', 'Montée douce<br>3 à 8 %', 'Montée<br>8 à 15 %', 'Montée raide<br>> 15 %'];
-  const CLSCOL = ['#1849a9', '#2e90fa', '#84caff', '#12b76a', '#fdb022', '#f04438', '#b42318'];
+  const CLSCOL = ['#1d4f8a', '#2563a8', '#6fa4db', '#3d8c6f', '#d99a4e', '#c96238', '#9e3328'];
   function classes(c) {
     const v = Object.values(c.dist_by_class), tot = v.reduce((a, b) => a + b, 0), t = theme();
     Plotly.react('cls', [{ x: CLS, y: v, type: 'bar', marker: { color: CLSCOL, line: { width: 0 } }, width: 0.62,
@@ -153,7 +154,7 @@
       const durs = Object.keys(f.mean_max_gap_kmh).map(Number).sort((a, b) => a - b);
       const cs = f.cs_kmh / 3.6, D = f.d_prime_m;
       recordChart('mm_v', durs, durs.map(d => f.mean_max_gap_kmh[d]), durs.map(d => f.hr_at_best[d]), {
-        color: '#0f6b5c', unit: 'km/h', ytitle: 'vitesse équiv. plat (km/h)', crit: f.cs_kmh, critLabel: `CS<br>${fr(f.cs_kmh, 1)} km/h`,
+        color: theme().acc || '#0f6b5c', unit: 'km/h', ytitle: 'vitesse équiv. plat (km/h)', crit: f.cs_kmh, critLabel: `CS<br>${fr(f.cs_kmh, 1)} km/h`,
         model: t => (cs + D / t) * 3.6, hrmax: f.hrmax, yrange: [Math.min(...durs.map(d => f.mean_max_gap_kmh[d])) - 1.5, Math.max(...durs.map(d => f.mean_max_gap_kmh[d])) + 2],
       });
     }
@@ -161,7 +162,7 @@
       if (f.cp_w) {
         const pd = Object.keys(f.mean_max_power).map(Number).sort((a, b) => a - b);
         recordChart('mm_p', pd, pd.map(d => f.mean_max_power[d]), pd.map(d => f.hr_at_best_power[d]), {
-          color: '#b54708', unit: 'W', ytitle: 'puissance (W)', crit: f.cp_w, critLabel: `CP<br>${fr(f.cp_w)} W`,
+          color: theme().warn || '#b45309', unit: 'W', ytitle: 'puissance (W)', crit: f.cp_w, critLabel: `CP<br>${fr(f.cp_w)} W`,
           model: t => f.cp_w + f.w_prime_j / t, hrmax: f.hrmax, yrange: [Math.min(...pd.map(d => f.mean_max_power[d])) - 20, Math.max(...pd.map(d => f.mean_max_power[d])) + 25],
         });
         const extra = [];
@@ -319,7 +320,7 @@
         { label: 'Z5 Intense', hours: z5.h, pct: z5.p, lo_bpm: zones[4].lo_bpm, hi_bpm: null },
       ];
     }
-    const cols = threeZones ? ['#12b76a', '#f79009', '#d92d20'] : ['#84caff', '#12b76a', '#fdb022', '#f79009', '#d92d20'];
+    const cols = threeZones ? ['#3d8c6f', '#c97a2b', '#b44336'] : ['#6fa4db', '#3d8c6f', '#d99a4e', '#c96238', '#9e3328'];
     const rng = z => z.lo_bpm && z.hi_bpm ? `${z.lo_bpm}–${z.hi_bpm} bpm` : z.hi_bpm ? `< ${z.hi_bpm} bpm` : z.lo_bpm ? `≥ ${z.lo_bpm} bpm` : '';
     Plotly.react(div, [{
       x: items.map(z => z.label + (rng(z) ? `<br><span style="font-size:10px">${rng(z)}</span>` : '')),

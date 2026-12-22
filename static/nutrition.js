@@ -5,6 +5,10 @@
   const TYPES = { drink: 'Boisson', gel: 'Gel', chew: 'Gomme / pâte', bar: 'Barre', real: 'Aliment solide', maltodextrin: 'Maltodextrine', electrolyte: 'Électrolytes' };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = v => (v === '' || v == null) ? null : Number(v);
+  const ICON_X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+  const ICON_ALERT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+  const ICON_EXT = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
+  const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
   let prof = null, defaultCarb = null, carbTouched = false, timer = null, loaded = false;
 
   async function api(url, opt) {
@@ -31,7 +35,7 @@
       <td><select class="tin p_type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}"${k === p.type ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
       <td><input class="tin p_carbs" type="number" min="0" value="${p.carbs_g}"></td><td><input class="tin p_na" type="number" min="0" value="${p.sodium_mg}"></td>
       <td><input class="tin p_vol" type="number" min="0" value="${p.volume_ml}"></td><td><input class="tin p_fru" type="number" min="0" max="60" value="${p.fructose_pct}"></td>
-      <td><input class="tin p_share" type="number" min="0" max="100" value="${p.share_pct}"></td><td><button class="btn danger" type="button">✕</button></td>`;
+      <td><input class="tin p_share" type="number" min="0" max="100" value="${p.share_pct}"></td><td><button class="btn danger icon-only" type="button" aria-label="Supprimer">${ICON_X}</button></td>`;
     tr.querySelector('button').onclick = () => { tr.remove(); shareTotal(); };
     tr.querySelector('.p_share').oninput = shareTotal;
     if (meta && typeof meta === 'object') {
@@ -58,7 +62,7 @@
       <td><input class="tin t_temp" type="number" value="${v('temp_c')}"></td><td><input class="tin t_before" type="number" step="0.05" value="${v('mass_before_kg')}"></td>
       <td><input class="tin t_after" type="number" step="0.05" value="${v('mass_after_kg')}"></td><td><input class="tin t_fluid" type="number" min="0" value="${v('fluid_ml', 0)}"></td>
       <td><input class="tin t_urine" type="number" min="0" value="${v('urine_ml', 0)}"></td><td><input class="tin t_pow" type="number" min="0" value="${v('avg_power_w')}"></td>
-      <td class="t_rate mute">–</td><td><button class="btn danger" type="button">✕</button></td>`;
+      <td class="t_rate mute mono">–</td><td><button class="btn danger icon-only" type="button" aria-label="Supprimer">${ICON_X}</button></td>`;
     const upd = () => {
       const r = testRate({ duration_min: num(tr.querySelector('.t_dur').value), before: num(tr.querySelector('.t_before').value), after: num(tr.querySelector('.t_after').value),
         fluid: num(tr.querySelector('.t_fluid').value), urine: num(tr.querySelector('.t_urine').value) });
@@ -141,9 +145,9 @@
     let h = `<div class="grid">${kp2(fr(n.carb_g_h) + ' g/h', 'Glucides visés')}${kp2(esc(n.ratio.ratio), 'Ratio glucose:fructose conseillé')}
       ${kp2(t.carbs_g >= 1000 ? fr(t.carbs_g / 1000, 2) + ' kg' : fr(t.carbs_g) + ' g', 'Glucides sur la course')}${kp2(fr(avgFluid) + ' mL/h', 'Liquide moyen · ' + fr(t.fluid_ml / 1000, 1) + ' L au total')}
       ${kp2(fr(t.sodium_target_mg / 1000, 1) + ' g', 'Sodium visé · prévu ' + fr(t.sodium_planned_mg / 1000, 1) + ' g')}${kp2(fr(sw.total_l, 1) + ' L', 'Sueur estimée sur la course')}</div>`;
-    n.warnings.forEach(w => h += `<p class="note">⚠ ${esc(w)}</p>`);
-    h += `<div class="exports"><span class="mute">Exporter avec la nutrition :</span><a class="btn sec" href="/api/plan/export/pdf?${(typeof planQuery === 'function' ? planQuery() : '')}${nutQuery()}" download>Fiche PDF</a>
-      <a class="btn sec" href="/api/plan/export/gpx?${(typeof planQuery === 'function' ? planQuery() : '')}${nutQuery()}" download>GPX</a></div>`;
+    n.warnings.forEach(w => h += `<p class="note">${ICON_ALERT}<span>${esc(w)}</span></p>`);
+    h += `<div class="exports" style="margin-top:12px"><a class="btn sec" href="/api/plan/export/pdf?${(typeof planQuery === 'function' ? planQuery() : '')}${nutQuery()}" download>${ICON_DL}<span>Fiche PDF</span></a>
+      <a class="btn sec" href="/api/plan/export/gpx?${(typeof planQuery === 'function' ? planQuery() : '')}${nutQuery()}" download>${ICON_DL}<span>GPX</span></a></div>`;
     h += '<table><tr><th>Section</th><th>Durée</th><th>Temp.</th><th>Glucides</th><th>Produits</th><th>Liquide</th><th>Sodium visé</th><th>Sueur</th></tr>';
     n.sections.forEach(s => {
       const prods = s.products.filter(p => p.servings >= 0.05).map(p => `${fr(p.servings, 1)} × ${esc(p.name)}`);
@@ -210,7 +214,7 @@
           const tr = document.createElement('tr'); const cf = CONF[p.confidence] || ['', ''];
           tr.innerHTML = `<td title="${esc(p.note || '')}">${esc(p.name)}${p.gamme ? ` <span class="mute">· ${esc(p.gamme)}</span>` : ''}${p.caffeine_mg ? ` <span class="mute">· ${p.caffeine_mg} mg caféine</span>` : ''}</td><td>${esc(p.serving || '')}</td>
             <td>${p.carbs_g != null ? fr(p.carbs_g, p.carbs_g % 1 ? 1 : 0) + ' g' : '<span class="err">?</span>'}</td><td>${p.sodium_mg != null ? fr(p.sodium_mg) + ' mg' : '<span class="err">?</span>'}</td><td>${esc(p.ratio || '–')}</td>
-            <td><span class="badge ${cf[1]}">${cf[0]}</span>${p.source ? ` <a href="${esc(p.source)}" target="_blank" rel="noopener">↗</a>` : ''}</td><td><button class="btn sec" type="button">+ Ajouter</button></td>`;
+            <td><span class="badge ${cf[1]}">${cf[0]}</span>${p.source ? ` <a href="${esc(p.source)}" target="_blank" rel="noopener" aria-label="Source">${ICON_EXT}</a>` : ''}</td><td><button class="btn sec sm" type="button">Ajouter</button></td>`;
           tr.querySelector('button').onclick = () => addFromCatalog(p);
           tb.appendChild(tr);
         });

@@ -4,201 +4,334 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Trailpace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="/static/styles.css">
+<script>
+(function(){
+  try {
+    var pref = localStorage.getItem('tp_theme');
+    var theme = (pref === 'dark' || pref === 'light') ? pref : (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme', theme);
+  } catch (e) {}
+})();
+</script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 <script src="/static/charts.js"></script>
-<style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2430;--mute:#667085;--line:#e4e7ec;--acc:#0f6b5c;--warn:#b54708}
-@media (prefers-color-scheme:dark){:root{--bg:#12161c;--card:#1b212b;--ink:#e8ecf2;--mute:#9aa4b5;--line:#2a3240;--acc:#3fbfa8;--warn:#f0a35c}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,Segoe UI,sans-serif}
-header{padding:16px 20px;border-bottom:1px solid var(--line);background:var(--card);display:flex;gap:24px;align-items:center;flex-wrap:wrap}
-header h1{font-size:18px;margin:0}
-nav button{background:none;border:0;color:var(--mute);font:inherit;padding:6px 12px;cursor:pointer;border-bottom:2px solid transparent}
-nav button.on{color:var(--ink);border-color:var(--acc)}
-main{max-width:1200px;margin:0 auto;padding:16px}
-.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:12px}
-.kpi,.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.kpi b{display:block;font-size:22px}.kpi span{color:var(--mute);font-size:13px}
-.card{margin-bottom:12px;overflow-x:auto}.card h2{font-size:15px;margin:0 0 8px}.card h3{font-size:13px;margin:6px 0 0;color:var(--mute);font-weight:600}
-table{border-collapse:collapse;width:100%;font-size:13.5px}
-th,td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line)}
-th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:500}
-#map{height:380px;border-radius:8px}
-.note{color:var(--warn);font-size:13px;margin:6px 0 0}
-.mute{color:var(--mute);font-size:13px}
-.good{color:var(--acc);font-weight:600}.bad{color:var(--warn);font-weight:600}
-.hide{display:none}
-.miss{border-color:var(--warn)!important;background:rgba(247,144,9,.14)!important}
-.catalog{margin:10px 0;border:1px solid var(--line);border-radius:8px;padding:6px 10px}.catalog>summary{font-weight:600}
-.tree details{margin:3px 0 3px 10px}.tree summary{cursor:pointer;font-size:13.5px}.tree .brand>summary{font-weight:600}
-.tree table{margin:4px 0 6px 6px;font-size:12.5px}.tree td,.tree th{padding:3px 6px}.tree td:last-child{text-align:right}
-.badge{font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--line);white-space:nowrap}
-.badge.t{color:var(--acc);border-color:var(--acc)}.badge.f,.badge.c{color:var(--warn);border-color:var(--warn)}
-table.edit input.tin,table.edit select.tin{width:100%;min-width:60px;font:inherit;font-size:12.5px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-table.edit th,table.edit td{text-align:left;padding:3px 4px}table.edit td:nth-child(1) input{min-width:150px}
-.row2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
-.exports{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
-.form .fld{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
-.radios{display:flex;gap:16px;flex-wrap:wrap;color:var(--ink)}.radios label.inl{display:inline;flex-direction:row;color:var(--ink)}.radios input{vertical-align:middle}
-.exports a.btn{text-decoration:none}
-.two2{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
-.drop{border:2px dashed var(--line);border-radius:12px;padding:22px 16px;text-align:center;transition:.15s;line-height:1.6}
-.drop.over{border-color:var(--acc);background:rgba(15,107,92,.07)}
-.btn{display:inline-block;background:var(--acc);color:#fff;border:0;border-radius:8px;padding:6px 14px;font:inherit;font-size:13.5px;cursor:pointer}
-.btn.sec{background:none;color:var(--ink);border:1px solid var(--line)}.btn.danger{background:none;color:var(--warn);border:1px solid var(--warn)}
-.chk{display:block;margin:10px 0 2px;font-size:13px;color:var(--mute)}
-.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--acc);transition:width .3s}
-.state{margin-top:12px;font-size:13.5px}.state .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.sel{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-.err{color:var(--warn)}.aidrow{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;margin-bottom:6px}
-.aidrow input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-width:0}
-.two{display:grid;gap:18px;grid-template-columns:1fr}
-tr.dim td{color:var(--mute)}
-.form{display:grid;gap:12px 20px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin:8px 0}
-.form label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mute)}
-.form input[type=text],.form input[type=datetime-local],.form input[type=number]{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-.form small{color:var(--mute)}.val{float:right;color:var(--ink);font-weight:600}
-details summary{cursor:pointer;color:var(--acc);font-size:13.5px;margin:6px 0}
-.ok{color:var(--acc);font-weight:600}
-.ctl{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:13.5px;margin-bottom:6px}
-.ctl label{cursor:pointer}.ctl label:has(input:disabled){opacity:.5;cursor:not-allowed}
-.legend{display:flex;align-items:center;gap:8px;margin-left:auto;color:var(--mute);font-size:12px}
-.legend i{display:inline-block;width:160px;height:10px;border-radius:5px}
-.mnav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.mnav button{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
-.mnav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
-.dimgrid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(175px,1fr))}
-.dimcard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;background:var(--bg);transition:.15s}
-.dimcard:hover{border-color:var(--acc)}
-.cal28{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin:8px 0}
-.cal28 i{display:block;height:18px;border-radius:4px;background:var(--line)}
-.cal28 i.run{background:var(--acc);opacity:.55}.cal28 i.hard{background:var(--acc)}
-</style>
 </head>
 <body>
-<header>
-  <h1 id="title">Trailpace</h1>
-  <nav><button data-tab="data">Mes données</button><button data-tab="course" class="on">Parcours</button><button data-tab="profil">Profil coureur</button><button data-tab="plan">Plan de course</button><button data-tab="nutrition">Nutrition</button></nav>
-</header>
-<main>
-<section id="data" class="hide">
-  <div class="two2">
-    <div class="card"><h2>1 · Parcours (GPX)</h2>
-      <div class="drop" id="drop_gpx"><b>Glisse ton fichier .gpx ici</b><br><span class="mute">ou</span> <label class="btn">Parcourir<input type="file" id="in_gpx" accept=".gpx" hidden></label>
-        <p class="mute">Trace avec altitude. Les waypoints « Ravitaillement » et « Barrière horaire » sont reconnus automatiquement.</p></div>
-      <div id="gpx_state"></div>
-    </div>
-    <div class="card"><h2>2 · Activités (archive ou Intervals.icu)</h2>
-      <div class="drop" id="drop_arc"><b>Glisse ici ton archive .zip</b> (export Strava, Garmin, Coros…)<br><span class="mute">ou des fichiers .fit / .gpx / .tcx — </span><label class="btn">Parcourir<input type="file" id="in_arc" multiple accept=".zip,.fit,.gpx,.tcx,.gz" hidden></label>
-        <p class="mute">Il faut au moins 5 sorties de course à pied avec GPS et FC. Plus il y a de sorties (surtout des sorties longues), plus le profil est fiable.</p></div>
-      <label class="chk"><input type="checkbox" id="arc_replace"> Remplacer l'archive existante (sinon les fichiers sont ajoutés)</label>
-      <div id="icu_box" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-          <b>Synchroniser avec Intervals.icu</b><span id="icu_badge" class="mute"></span>
-        </div>
-        <div class="form" style="margin:8px 0">
-          <label>Athlete ID<input type="text" id="icu_id" value="0" placeholder="0 ou i12345"><small>« 0 » pour ton propre compte, ou ton ID (iXXXXXX)</small></label>
-          <label>Clé API (Settings &gt; Developer)<input type="password" id="icu_key" placeholder="Clé API Intervals.icu"><small id="icu_key_hint">Stockée uniquement en local dans data/</small></label>
-          <label>Période à importer<select id="icu_days" class="sel"><option value="180">6 derniers mois</option><option value="365" selected>12 derniers mois</option><option value="730">2 dernières années</option><option value="0">Tout l'historique</option></select></label>
-        </div>
-        <div class="row2">
-          <button class="btn" id="b_icu_sync" type="button">Synchroniser Intervals.icu</button>
-          <button class="btn sec hide" id="b_icu_del" type="button">Déconnecter</button>
-          <span id="icu_msg" class="mute"></span>
-        </div>
+
+<div class="mobile-bar">
+  <div class="brand" style="padding:0">
+    <span class="brand-mark" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 18 6-9 4 5 3-4 5 8"/></svg>
+    </span>
+    <span class="brand-name">Trailpace</span>
+  </div>
+  <button class="icon-btn" id="btn_menu" type="button" aria-label="Ouvrir la navigation">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+</div>
+<div class="scrim" id="scrim"></div>
+
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar" aria-label="Navigation principale">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 18 6-9 4 5 3-4 5 8"/></svg>
+      </span>
+      <div class="brand-text">
+        <span class="brand-name">Trailpace</span>
+        <span class="brand-sub" id="sb_subtitle">Planification trail</span>
       </div>
-      <div id="arc_state"></div>
     </div>
-  </div>
-  <div class="card"><h2>3 · Ravitaillements</h2><div id="aids_ed"><p class="mute">Dépose d'abord un GPX.</p></div></div>
-  <p class="mute">Tes fichiers restent sur ton ordinateur (dossier data/ du projet). Seule la requête de technicité OpenStreetMap et la météo contactent Internet, avec les coordonnées du parcours uniquement.</p>
-</section>
-<section id="course"><p class="mute">Chargement…</p></section>
-<section id="profil" class="hide"><p class="mute">Calcul du profil (première fois : 1 à 2 min)…</p></section>
-<section id="plan" class="hide">
-  <div class="card"><h2>Stratégie</h2>
-    <div class="form">
-      <label>Départ<input type="datetime-local" id="p_start" value="2026-12-05T23:30"></label>
-      <label>Temps cible (h:mm, facultatif)<input type="text" id="p_target" placeholder="ex. 10:30" size="6"></label>
-      <label>Effort moyen visé (% de la vitesse critique)<span class="val" id="v_pct"></span>
-        <input type="range" id="p_pct" min="40" max="95" step="1"><small id="rec_note"></small></label>
-      <label>Départ rapide ↔ progressif<span class="val" id="v_aggr"></span><input type="range" id="p_aggr" min="-100" max="100" step="10" value="0"></label>
-      <label>Effort en montée<span class="val" id="v_climb"></span><input type="range" id="p_climb" min="-10" max="10" step="1" value="0"></label>
-      <label>Prise de risque en descente<span class="val" id="v_descent"></span><input type="range" id="p_descent" min="-10" max="10" step="1" value="0"></label>
+
+    <div class="nav-group">
+      <div class="nav-label">Course</div>
+      <nav>
+        <button class="nav-btn on" data-tab="course" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+          <span>Parcours</span>
+        </button>
+        <button class="nav-btn" data-tab="plan" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+          <span>Plan de course</span>
+        </button>
+        <button class="nav-btn" data-tab="nutrition" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          <span>Nutrition</span>
+        </button>
+      </nav>
     </div>
-    <details><summary>Hypothèses du modèle (réglables)</summary>
-    <div class="form">
-      <div class="fld">Dérive de fatigue (%/h de vitesse perdue après la 1re heure)<span class="val" id="v_drift"></span>
-        <span class="radios"><span><input type="radio" name="dmode" value="measured" id="dm_meas"> <label for="dm_meas" class="inl">Ma dérive mesurée : <b id="d_meas">–</b></label></span>
-        <span><input type="radio" name="dmode" value="manual" id="dm_man"> <label for="dm_man" class="inl">Valeur manuelle</label></span></span>
-        <input type="range" id="p_drift" min="0" max="6" step="0.25" value="1.5"><small id="d_note"></small></div>
-      <label>Sensibilité à la technicité<span class="val" id="v_tech"></span><input type="range" id="p_tech" min="0" max="2" step="0.1" value="1"></label>
-      <label>Ralentissement la nuit (pic vers 4h30)<span class="val" id="v_night"></span><input type="range" id="p_night" min="0" max="10" step="0.5" value="4"></label>
-      <label>Ralentissement par °C au-dessus de 8 °C<span class="val" id="v_heat"></span><input type="range" id="p_heat" min="0" max="1" step="0.05" value="0.4"></label>
-      <label>Effet de l'altitude (× modèle)<span class="val" id="v_alt"></span><input type="range" id="p_alt" min="0" max="2" step="0.1" value="1"></label>
+
+    <div class="nav-group">
+      <div class="nav-label">Athlète</div>
+      <nav>
+        <button class="nav-btn" data-tab="profil" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span>Profil coureur</span>
+        </button>
+        <button class="nav-btn" data-tab="data" type="button">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+          <span>Mes données</span>
+        </button>
+      </nav>
     </div>
-    <p class="mute">Altitude : −6,3 % de VO2max par 1000 m (Wehrlin &amp; Hallén 2006), par rapport à ton altitude d'entraînement. Chaleur : le ralentissement augmente progressivement avec la température (Ely et al. 2007), pente exacte à vérifier. Nuit, fatigue et % de CS selon la durée : hypothèses à calibrer, non issues d'une loi publiée.</p></details>
-    <div class="form" id="stops"></div>
-  </div>
-  <div id="plan_out"><p class="mute">Calcul…</p></div>
-</section>
-<section id="nutrition" class="hide">
-  <p class="mute">Calculateur général : les besoins se déduisent de la durée prévue, de l'intensité, de la météo et de ton profil. Repères glucides par durée : revue Morton et al. 2026 (J Nutr), d'après la vidéo Courir Mieux ; sudation : Baker 2016, Barnes 2019 ; hydratation : ACSM 2007 et consensus hyponatrémie 2015. Détail et statut des sources dans docs/nutrition_recherche.md.</p>
-  <div class="card"><h2>Mon profil nutrition</h2>
-    <div class="form">
-      <label>Poids (kg)<input type="number" id="n_weight" min="30" max="200" step="0.1"></label>
-      <label>Taille (cm)<input type="number" id="n_height" min="120" max="230"></label>
-      <label>Âge<input type="number" id="n_age" min="10" max="100"></label>
-      <label>Sexe (facultatif)<select id="n_sex" class="sel"><option value="">–</option><option value="f">Femme</option><option value="m">Homme</option></select></label>
-      <label>Glucides pris en sortie longue (g/h)<input type="number" id="n_habit" min="0" max="200" placeholder="ex. 40"></label>
-      <label>Troubles digestifs à l'effort<select id="n_gi" class="sel"><option value="none">Jamais ou rarement</option><option value="sometimes">Parfois</option><option value="often">Souvent</option></select></label>
-      <label>Caféine<select id="n_caf" class="sel"><option value="none">Aucune</option><option value="occasional">Occasionnelle</option><option value="regular">Régulière</option></select></label>
-      <label>Sodium de la sueur (mmol/L, si mesuré)<input type="number" id="n_na" min="5" max="120" placeholder="par défaut 36"></label>
+
+    <div class="sidebar-foot">
+      <div class="course-chip hide" id="sb_course">
+        <div class="course-chip-name" id="sb_course_name"></div>
+        <div class="course-chip-meta" id="sb_course_meta"></div>
+      </div>
+      <button class="theme-btn" id="btn_theme" type="button">
+        <svg class="ico" id="ico_theme" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <span id="lbl_theme">Thème</span>
+      </button>
     </div>
-  </div>
-  <div class="card"><h2>Mes produits</h2>
-    <p class="mute">Entre tes produits réels (quantités par portion). Les lignes d'exemple sont génériques : remplace-les par les valeurs de tes emballages. « Part des glucides » = quelle proportion de tes glucides vient de ce produit.</p>
-    <table class="edit"><thead><tr><th>Nom</th><th>Type</th><th>Glucides (g)</th><th>Sodium (mg)</th><th>Volume (mL)</th><th>Fructose (% des glucides)</th><th>Part des glucides (%)</th><th></th></tr></thead><tbody id="n_products"></tbody></table>
-    <details id="n_cat" class="catalog"><summary>Ajouter depuis le catalogue des marques</summary>
-      <p class="mute" id="n_cat_note">Chargement du catalogue…</p>
-      <div class="row2" style="margin:0 0 6px"><input type="search" id="n_cat_q" class="tin" placeholder="Rechercher (gel, Maurten, 2:1…)" style="flex:1;min-width:200px">
-        <select id="n_cat_gamme" class="sel"><option value="">Toutes les gammes</option></select>
-        <label class="btn sec">Importer mon CSV<input type="file" id="n_cat_file" accept=".csv,text/csv" hidden></label><button class="btn sec" id="n_cat_reset" type="button">Fichier fourni</button><span id="n_cat_msg"></span></div>
-      <div id="n_cat_tree" class="tree"></div></details>
-    <div class="row2"><button class="btn sec" id="n_add_prod" type="button">+ Ajouter un produit</button><button class="btn sec" id="n_reset_prod" type="button">Exemples génériques</button><span class="mute" id="n_sharetot"></span></div>
-  </div>
-  <div class="card"><h2>Mes tests de sudation</h2>
-    <p class="mute">Protocole : effort d'au moins 1 h à l'intensité visée ; pèse-toi avant et après avec le minimum de vêtements secs ; note le liquide bu (pèse les bidons) et les urines éventuelles. Sudation (L/h) = (poids avant − poids après + liquide bu − urines) ÷ durée. Répète dans des conditions différentes (idéalement une sortie par temps froid). La concentration de sodium de la sueur ne se mesure pas par pesée.</p>
-    <table class="edit"><thead><tr><th>Date</th><th>Durée (min)</th><th>Temp. (°C)</th><th>Poids avant (kg)</th><th>Poids après (kg)</th><th>Liquide bu (mL)</th><th>Urines (mL)</th><th>Puissance moy. (W)</th><th>Sudation</th><th></th></tr></thead><tbody id="n_tests"></tbody></table>
-    <div class="row2"><button class="btn sec" id="n_add_test" type="button">+ Ajouter un test</button></div>
-  </div>
-  <div class="row2" style="margin-bottom:12px"><button class="btn" id="n_save" type="button">Enregistrer mon profil nutrition</button><span id="n_msg"></span></div>
-  <div class="card"><h2>Bilan de l'athlète</h2><div id="n_bilan"><p class="mute">Chargement…</p></div></div>
-  <div class="card"><h2>Plan nutrition de la course</h2>
-    <div class="form">
-      <label>Glucides visés<span class="val" id="n_carb_v"></span><input type="range" id="n_carb" min="0" max="150" step="5" value="60"><small id="n_band"></small></label>
-      <label>Liquide (part de la sueur remplacée)<span class="val" id="n_fluid_v"></span><input type="range" id="n_fluid" min="30" max="100" step="5" value="70"></label>
-      <label>Sodium (part des pertes compensée)<span class="val" id="n_nasl_v"></span><input type="range" id="n_nasl" min="0" max="100" step="10" value="40"></label>
+  </aside>
+
+  <main class="workspace">
+    <div class="main-wrap">
+
+      <!-- Mes données -->
+      <section id="data" class="tab-panel hide">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Mes données</h1>
+            <p class="page-sub">Trace GPX, sorties d'entraînement et ravitaillements</p>
+          </div>
+        </div>
+        <div class="two2">
+          <div class="card">
+            <h2>Parcours GPX</h2>
+            <div class="drop" id="drop_gpx">
+              <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Glisse un fichier <span class="mono">.gpx</span> ici</span>
+              <label class="btn sec sm">Parcourir<input type="file" id="in_gpx" accept=".gpx" hidden></label>
+              <p class="mute">Trace avec altitude. Les waypoints ravitaillement et barrière horaire sont détectés automatiquement</p>
+            </div>
+            <div id="gpx_state"></div>
+          </div>
+
+          <div class="card">
+            <h2>Activités (archive ou Intervals.icu)</h2>
+            <div class="drop" id="drop_arc">
+              <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Glisse une archive <span class="mono">.zip</span> ou des fichiers <span class="mono">.fit / .gpx / .tcx</span></span>
+              <label class="btn sec sm">Parcourir<input type="file" id="in_arc" multiple accept=".zip,.fit,.gpx,.tcx,.gz" hidden></label>
+              <p class="mute">Minimum 5 sorties course à pied avec GPS et fréquence cardiaque</p>
+            </div>
+            <label class="chk"><input type="checkbox" id="arc_replace"> Remplacer l'archive existante (sinon ajout)</label>
+
+            <div id="icu_box" style="margin-top:16px;padding-top:16px;border-top:1px solid var(--line)">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+                <span style="font-weight:500;font-size:13px">Synchroniser avec Intervals.icu</span>
+                <span id="icu_badge" class="badge">Non configuré</span>
+              </div>
+              <div class="form">
+                <label>Athlete ID<input type="text" id="icu_id" value="0" placeholder="0 ou i12345"><small>0 pour ton compte, ou iXXXXXX</small></label>
+                <label>Clé API (Settings &gt; Developer)<input type="password" id="icu_key" placeholder="Clé API"><small id="icu_key_hint">Enregistrée dans ton stockage privé</small></label>
+                <label>Période à importer<select id="icu_days" class="sel"><option value="180">6 derniers mois</option><option value="365" selected>12 derniers mois</option><option value="730">2 dernières années</option><option value="0">Tout l'historique</option></select></label>
+              </div>
+              <div class="row2">
+                <button class="btn accent" id="b_icu_sync" type="button">Synchroniser</button>
+                <button class="btn sec hide" id="b_icu_del" type="button">Déconnecter</button>
+                <span id="icu_msg" class="mute"></span>
+              </div>
+            </div>
+            <div id="arc_state"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Ravitaillements</h2>
+          <div id="aids_ed"><p class="mute">Dépose d'abord un fichier GPX</p></div>
+        </div>
+        <p class="mute">Tes fichiers et ta configuration sont stockés dans ton espace privé (Neon Postgres et Vercel Blob en ligne, dossier <span class="mono">data/</span> en local). Seules les coordonnées du parcours sont envoyées à OpenStreetMap et Open-Meteo.</p>
+      </section>
+
+      <!-- Parcours -->
+      <section id="course" class="tab-panel">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title" id="course_title">Parcours</h1>
+            <p class="page-sub" id="course_sub">Profil altimétrique, pentes, sections et technicité</p>
+          </div>
+        </div>
+        <div id="course_body"><p class="mute">Chargement…</p></div>
+      </section>
+
+      <!-- Profil coureur -->
+      <section id="profil" class="tab-panel hide">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Profil coureur</h1>
+            <p class="page-sub">Matrice 6 dimensions, vitesse critique, puissance et durabilité</p>
+          </div>
+        </div>
+        <div id="profil_body"><p class="mute">Calcul du profil…</p></div>
+      </section>
+
+      <!-- Plan de course -->
+      <section id="plan" class="tab-panel hide">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Plan de course</h1>
+            <p class="page-sub">Simulation horaire, allure, puissance cible et barrières</p>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Stratégie</h2>
+          <div class="form">
+            <label>Départ<input type="datetime-local" id="p_start" value="2026-12-05T23:30"></label>
+            <label>Temps cible (h:mm, facultatif)<input type="text" id="p_target" placeholder="10:30" size="6"></label>
+            <label><span class="label-row"><span>Effort moyen visé (% CS)</span><span class="val" id="v_pct"></span></span>
+              <input type="range" id="p_pct" min="40" max="95" step="1"><small id="rec_note"></small></label>
+            <label><span class="label-row"><span>Départ rapide / progressif</span><span class="val" id="v_aggr"></span></span><input type="range" id="p_aggr" min="-100" max="100" step="10" value="0"></label>
+            <label><span class="label-row"><span>Effort en montée</span><span class="val" id="v_climb"></span></span><input type="range" id="p_climb" min="-10" max="10" step="1" value="0"></label>
+            <label><span class="label-row"><span>Prise de risque en descente</span><span class="val" id="v_descent"></span></span><input type="range" id="p_descent" min="-10" max="10" step="1" value="0"></label>
+          </div>
+          <details>
+            <summary>Hypothèses du modèle</summary>
+            <div class="form" style="margin-top:12px">
+              <div class="fld">
+                <span class="label-row"><span>Dérive de fatigue (%/h après 1re h)</span><span class="val" id="v_drift"></span></span>
+                <span class="radios">
+                  <label class="inl"><input type="radio" name="dmode" value="measured" id="dm_meas"> Mesurée : <span class="mono" id="d_meas">–</span></label>
+                  <label class="inl"><input type="radio" name="dmode" value="manual" id="dm_man"> Manuelle</label>
+                </span>
+                <input type="range" id="p_drift" min="0" max="6" step="0.25" value="1.5"><small id="d_note"></small>
+              </div>
+              <label><span class="label-row"><span>Sensibilité à la technicité</span><span class="val" id="v_tech"></span></span><input type="range" id="p_tech" min="0" max="2" step="0.1" value="1"></label>
+              <label><span class="label-row"><span>Ralentissement nocturne (pic 4h30)</span><span class="val" id="v_night"></span></span><input type="range" id="p_night" min="0" max="10" step="0.5" value="4"></label>
+              <label><span class="label-row"><span>Ralentissement / °C (&gt; 8 °C)</span><span class="val" id="v_heat"></span></span><input type="range" id="p_heat" min="0" max="1" step="0.05" value="0.4"></label>
+              <label><span class="label-row"><span>Effet de l'altitude (× modèle)</span><span class="val" id="v_alt"></span></span><input type="range" id="p_alt" min="0" max="2" step="0.1" value="1"></label>
+            </div>
+            <p class="mute" style="margin-top:8px">Altitude : −6,3 % de VO2max par 1 000 m (Wehrlin &amp; Hallén 2006), par rapport à ton altitude d'entraînement. Chaleur : Ely et al. 2007. Nuit, fatigue et % de CS selon la durée : hypothèses à calibrer.</p>
+          </details>
+          <div class="form" id="stops" style="margin-top:16px"></div>
+        </div>
+        <div id="plan_out"><p class="mute">Calcul…</p></div>
+      </section>
+
+      <!-- Nutrition -->
+      <section id="nutrition" class="tab-panel hide">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">Nutrition</h1>
+            <p class="page-sub">Besoins en glucides, hydratation, sodium et plan par section</p>
+          </div>
+        </div>
+        <p class="mute" style="margin:0 0 16px">Repères glucides par durée : Morton et al. 2026 (J Nutr). Sudation : Baker 2016, Barnes 2019. Hydratation : ACSM 2007 et consensus EAH 2015. Sources détaillées dans <span class="mono">docs/nutrition_recherche.md</span>.</p>
+        <div class="card">
+          <h2>Profil nutrition</h2>
+          <div class="form">
+            <label>Poids (kg)<input type="number" id="n_weight" min="30" max="200" step="0.1"></label>
+            <label>Taille (cm)<input type="number" id="n_height" min="120" max="230"></label>
+            <label>Âge<input type="number" id="n_age" min="10" max="100"></label>
+            <label>Sexe (facultatif)<select id="n_sex" class="sel"><option value="">–</option><option value="f">Femme</option><option value="m">Homme</option></select></label>
+            <label>Glucides en sortie longue (g/h)<input type="number" id="n_habit" min="0" max="200" placeholder="40"></label>
+            <label>Troubles digestifs à l'effort<select id="n_gi" class="sel"><option value="none">Jamais ou rarement</option><option value="sometimes">Parfois</option><option value="often">Souvent</option></select></label>
+            <label>Caféine<select id="n_caf" class="sel"><option value="none">Aucune</option><option value="occasional">Occasionnelle</option><option value="regular">Régulière</option></select></label>
+            <label>Sodium sueur (mmol/L)<input type="number" id="n_na" min="5" max="120" placeholder="36 par défaut"></label>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Produits</h2>
+          <p class="mute" style="margin:0 0 8px">Quantités par portion. Remplace les exemples par les valeurs de tes emballages et indique la part de glucides couverte par chaque produit.</p>
+          <table class="edit">
+            <thead><tr><th>Nom</th><th>Type</th><th>Glucides (g)</th><th>Sodium (mg)</th><th>Volume (mL)</th><th>Fructose (%)</th><th>Part (%)</th><th></th></tr></thead>
+            <tbody id="n_products"></tbody>
+          </table>
+          <details id="n_cat" class="catalog">
+            <summary>Ajouter depuis le catalogue des marques</summary>
+            <p class="mute" id="n_cat_note">Chargement du catalogue…</p>
+            <div class="row2" style="margin:8px 0">
+              <input type="search" id="n_cat_q" class="tin" placeholder="Rechercher" style="flex:1;min-width:180px;height:32px;border:1px solid var(--line-strong);border-radius:6px;padding:0 10px;background:var(--card);color:var(--ink)">
+              <select id="n_cat_gamme" class="sel" style="height:32px"><option value="">Toutes les gammes</option></select>
+              <label class="btn sec sm">Importer CSV<input type="file" id="n_cat_file" accept=".csv,text/csv" hidden></label>
+              <button class="btn sec sm" id="n_cat_reset" type="button">Fichier fourni</button>
+              <span id="n_cat_msg"></span>
+            </div>
+            <div id="n_cat_tree" class="tree"></div>
+          </details>
+          <div class="row2">
+            <button class="btn sec" id="n_add_prod" type="button">Ajouter un produit</button>
+            <button class="btn sec" id="n_reset_prod" type="button">Exemples génériques</button>
+            <span class="mute" id="n_sharetot"></span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Tests de sudation</h2>
+          <p class="mute" style="margin:0 0 8px">Sudation (L/h) = (poids avant − poids après + liquide bu − urines) ÷ durée. Effort d'au moins 1 h à l'intensité visée.</p>
+          <table class="edit">
+            <thead><tr><th>Date</th><th>Durée (min)</th><th>Temp. (°C)</th><th>Avant (kg)</th><th>Après (kg)</th><th>Bu (mL)</th><th>Urines (mL)</th><th>Puiss. (W)</th><th>Sudation</th><th></th></tr></thead>
+            <tbody id="n_tests"></tbody>
+          </table>
+          <div class="row2"><button class="btn sec" id="n_add_test" type="button">Ajouter un test</button></div>
+        </div>
+        <div class="row2" style="margin:0 0 16px">
+          <button class="btn accent" id="n_save" type="button">Enregistrer le profil nutrition</button>
+          <span id="n_msg"></span>
+        </div>
+        <div class="card"><h2>Bilan de l'athlète</h2><div id="n_bilan"><p class="mute">Chargement…</p></div></div>
+        <div class="card">
+          <h2>Plan nutrition de la course</h2>
+          <div class="form">
+            <label><span class="label-row"><span>Glucides visés</span><span class="val" id="n_carb_v"></span></span><input type="range" id="n_carb" min="0" max="150" step="5" value="60"><small id="n_band"></small></label>
+            <label><span class="label-row"><span>Liquide (% de la sueur)</span><span class="val" id="n_fluid_v"></span></span><input type="range" id="n_fluid" min="30" max="100" step="5" value="70"></label>
+            <label><span class="label-row"><span>Sodium (% des pertes)</span><span class="val" id="n_nasl_v"></span></span><input type="range" id="n_nasl" min="0" max="100" step="10" value="40"></label>
+          </div>
+          <div id="n_plan"><p class="mute">Calcul…</p></div>
+        </div>
+      </section>
+
     </div>
-    <div id="n_plan"><p class="mute">Calcul…</p></div>
-  </div>
-</section>
-</main>
+  </main>
+</div>
+
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(x,n=0)=>x==null?'–':Number(x).toFixed(n);
-const dark=matchMedia('(prefers-color-scheme:dark)').matches;
-const PL={paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font:{color:dark?'#e8ecf2':'#1c2430'},margin:{l:52,r:16,t:16,b:44}};
-const GRID=dark?'#2a3240':'#e4e7ec';
+const ICON_X='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+const ICON_ALERT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+const ICON_DL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
 const kp=(v,l)=>`<div class="kpi"><b>${v}</b><span>${l}</span></div>`;
-function showTab(t){document.querySelector('nav button[data-tab='+t+']').click();}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+
+/* Theme toggle */
+function applyThemeLabel(){
+  const isDark=document.documentElement.getAttribute('data-theme')==='dark';
+  $('#lbl_theme').textContent=isDark?'Mode clair':'Mode sombre';
+  $('#ico_theme').innerHTML=isDark
+    ?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'
+    :'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+}
+applyThemeLabel();
+$('#btn_theme').onclick=()=>{
+  const next=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';
+  document.documentElement.setAttribute('data-theme',next);
+  try{localStorage.setItem('tp_theme',next);}catch(e){}
+  applyThemeLabel();
+  if(window.__courseData){initCharts(window.__courseData);}
+  if(window.__planData){Charts.plan(window.__planData);}
+  if(window.__rerenderProfile){window.__rerenderProfile();}
+};
+
+/* Mobile drawer */
+const closeMenu=()=>{$('#sidebar').classList.remove('open');$('#scrim').classList.remove('open');};
+$('#btn_menu').onclick=()=>{$('#sidebar').classList.toggle('open');$('#scrim').classList.toggle('open');};
+$('#scrim').onclick=closeMenu;
+
+/* Navigation tabs */
+function showTab(t){const b=document.querySelector('.nav-btn[data-tab='+t+']');if(b)b.click();}
+document.querySelectorAll('.nav-btn').forEach(b=>b.onclick=()=>{
   try{sessionStorage.setItem('tab',b.dataset.tab);}catch(e){}
-  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.nav-btn').forEach(x=>x.classList.toggle('on',x===b));
   ['data','course','profil','plan','nutrition'].forEach(t=>$('#'+t).classList.toggle('hide',t!==b.dataset.tab));
+  closeMenu();
   window.dispatchEvent(new Event('resize'));
   setTimeout(()=>{document.querySelectorAll('#'+b.dataset.tab+' .js-plotly-plot').forEach(g=>Plotly.Plots.resize(g));
     if(b.dataset.tab==='nutrition'&&window.loadNutritionPlan)window.loadNutritionPlan();
@@ -208,42 +341,53 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 function initMap(c){
   const p=c.profile, map=L.map('map');
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap'}).addTo(map);
-  const col=g=>g>8?'#d92d20':g>3?'#f79009':g<-8?'#2e90fa':g<-3?'#84caff':'#12b76a';
+  const col=g=>g>8?'#b44336':g>3?'#d9822b':g<-8?'#2563a8':g<-3?'#6fa4db':'#3d8c6f';
   for(let i=1;i<p.lat.length;i++)
-    L.polyline([[p.lat[i-1],p.lon[i-1]],[p.lat[i],p.lon[i]]],{color:col(p.grade[i]),weight:4}).addTo(map);
-  c.aid_stations.forEach(a=>L.circleMarker([a.lat,a.lon],{radius:6,color:'#0f6b5c',fillColor:'#fff',fillOpacity:1})
-    .bindTooltip(`${esc(a.name)}<br>km ${a.km} · ${a.alt} m${a.cutoff?' · barrière '+a.cutoff:''}`).addTo(map));
+    L.polyline([[p.lat[i-1],p.lon[i-1]],[p.lat[i],p.lon[i]]],{color:col(p.grade[i]),weight:4,opacity:0.92}).addTo(map);
+  const acc=getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()||'#0f6b5c';
+  c.aid_stations.forEach((a,i)=>L.circleMarker([a.lat,a.lon],{radius:6,color:acc,weight:2,fillColor:'#ffffff',fillOpacity:1})
+    .bindTooltip(`<b>R${i+1} · ${esc(a.name)}</b><br>km ${a.km} · ${a.alt} m${a.cutoff?' · barrière '+a.cutoff:''}`).addTo(map));
   window.__map=map; window.__bounds=L.polyline(p.lat.map((v,i)=>[v,p.lon[i]])).getBounds();
   map.fitBounds(window.__bounds);
 }
 function initCharts(c){ Charts.profile(c); Charts.classes(c); }
 
 async function J(u){const r=await fetch(u);if(!r.ok){const e=await r.json().catch(()=>({}));throw e.detail||('erreur '+r.status);}return r.json();}
-function missing(sel,e){const msg={no_gpx:'Dépose le GPX de ta course dans l\'onglet « Mes données ».',no_archive:'Dépose ton archive d\'activités dans l\'onglet « Mes données ».',
-  profile_pending:'Le profil est en cours de calcul… la page se mettra à jour toute seule.'}[e]||('Impossible de charger : '+esc(e));
-  document.querySelector(sel).innerHTML='<div class="card"><p>'+msg+'</p><button class="btn" onclick="showTab(\'data\')">Aller à « Mes données »</button></div>';}
+function missing(sel,e){
+  const msg={no_gpx:'Dépose le GPX de ta course dans l\'onglet Mes données.',no_archive:'Importe tes sorties ou synchronise Intervals.icu dans l\'onglet Mes données.',
+    profile_pending:'Le profil est en cours de calcul. La page se mettra à jour automatiquement.'}[e]||('Impossible de charger : '+esc(e));
+  document.querySelector(sel).innerHTML='<div class="card"><p style="margin:0 0 12px;color:var(--ink-2)">'+msg+'</p><button class="btn accent" onclick="showTab(\'data\')">Ouvrir Mes données</button></div>';
+}
+
 J('/api/course').then(c=>{
-  $('#title').textContent='Trailpace · '+c.name;
-  let h=`<div class="grid">${kp(fmt(c.total_km,1)+' km','Distance')}${kp('+'+fmt(c.gain),'D+ (m)')}${kp('−'+fmt(c.loss),'D− (m)')}${kp(fmt(c.alt_min)+'–'+fmt(c.alt_max),'Altitude (m)')}${kp(c.aid_stations.length,'Ravitos')}${c.technicality?kp(fmt(c.technicality.mean_factor,2),'Technicité moyenne (OSM)'):''}</div>
-  <div class="card"><div id="map"></div><p class="mute">Couleur = pente : rouge &gt;8 %, orange 3–8 %, vert ±3 %, bleu descente.</p></div>
+  window.__courseData=c;
+  $('#course_title').textContent=c.name;
+  $('#course_sub').textContent=`${fmt(c.total_km,1)} km · +${fmt(c.gain)} m / −${fmt(c.loss)} m · ${c.aid_stations.length} ravitaillements`;
+  $('#sb_course_name').textContent=c.name;
+  $('#sb_course_meta').textContent=`${fmt(c.total_km,1)} km · +${fmt(c.gain)} m`;
+  $('#sb_course').classList.remove('hide');
+  document.title=`Trailpace — ${c.name}`;
+  let h=`<div class="grid">${kp(fmt(c.total_km,1)+' km','Distance')}${kp('+'+fmt(c.gain)+' m','Dénivelé positif')}${kp('−'+fmt(c.loss)+' m','Dénivelé négatif')}${kp(fmt(c.alt_min)+'–'+fmt(c.alt_max)+' m','Altitude')}${kp(c.aid_stations.length,'Ravitaillements')}${c.technicality?kp(fmt(c.technicality.mean_factor,2),'Technicité OSM'):''}</div>
+  <div class="card"><div id="map"></div><p class="mute" style="margin:8px 0 0">Couleur par pente : brique &gt; 8 %, ocre 3–8 %, sauge ±3 %, ardoise descente</p></div>
   <div class="card"><h2>Profil altimétrique</h2>
-  <div class="ctl"><label><input type="radio" name="pm" value="slope" checked> Pente (montée / plat / descente)</label>
-  <label><input type="radio" name="pm" value="tech"> Technicité (OSM)</label><span id="legend" class="legend"></span></div>
-  <div id="prof" style="height:300px"></div>
-  <p class="mute">D+/D− sur altitude lissée (~125 m) avec seuil de 3 m : le total peut différer de quelques % du chiffre officiel.</p></div>
-  <div class="card"><h2>Sections entre ravitaillements</h2><table><tr><th>Section</th><th>Km</th><th>Dist.</th><th>D+</th><th>D−</th><th>Alt. max</th>${c.technicality?'<th>Techn.</th>':''}<th>Barrière</th></tr>`;
+  <div class="ctl"><label><input type="radio" name="pm" value="slope" checked> Pente</label>
+  <label><input type="radio" name="pm" value="tech"> Technicité OSM</label><span id="legend" class="legend"></span></div>
+  <div id="prof" style="height:320px"></div>
+  <p class="mute" style="margin:8px 0 0">D+/D− calculés sur altitude lissée (~125 m) avec seuil de 3 m</p></div>
+  <div class="card"><h2>Sections entre ravitaillements</h2><table><thead><tr><th>Section</th><th>Km</th><th>Dist.</th><th>D+</th><th>D−</th><th>Alt. max</th>${c.technicality?'<th>Techn.</th>':''}<th>Barrière</th></tr></thead><tbody>`;
   c.sections.forEach((s,i)=>{const a=c.aid_stations[i];
-    h+=`<tr><td>${esc(s.from)} → ${esc(s.to)}</td><td>${fmt(s.start_km,1)}→${fmt(s.end_km,1)}</td><td>${fmt(s.dist_km,1)}</td><td>${fmt(s.gain)}</td><td>${fmt(s.loss)}</td><td>${fmt(s.alt_max)}</td>${c.technicality?`<td>${fmt(s.tech_mean,2)}</td>`:''}<td>${a?a.cutoff||'–':'–'}</td></tr>`;});
-  h+=`</table></div>
-  <div class="card"><h2>Répartition par pente</h2><div id="cls" style="height:260px"></div></div>
-  <div class="card"><h2>Montées et descentes significatives (&gt;100 m)</h2><table><tr><th>Type</th><th>Km</th><th>Dist.</th><th>Dénivelé</th><th>Pente moy.</th></tr>`;
-  c.climbs.forEach(x=>h+=`<tr><td>${x.type==='climb'?'Montée':'Descente'}</td><td>${fmt(x.start_km,1)}</td><td>${fmt(x.dist_km,1)} km</td><td>${fmt(x.gain)} m</td><td>${fmt(x.avg_grade,1)} %</td></tr>`);
-  h+='</table></div>';
-  if(!c.technicality) h+='<p class="note">Technicité OSM pas encore disponible (serveurs Overpass lents) : elle apparaîtra dès que le cache sera créé.</p>';
-  else h+=`<div class="card"><h2>Technicité (OSM)</h2><p class="mute">${fmt(c.technicality.matched_pct)} % de la trace rattachée à un chemin OSM. Types : ${Object.entries(c.technicality.by_highway).map(([k,v])=>k+' '+v+' %').join(', ')}. Coefficients de départ, à calibrer avec les données de l'athlète.</p></div>`;
-  $('#course').innerHTML=h;
+    const badge=i<c.aid_stations.length?`<span class="r-badge">R${i+1}</span>`:'';
+    h+=`<tr><td>${esc(s.from)} → ${badge}${esc(s.to)}</td><td class="num">${fmt(s.start_km,1)}→${fmt(s.end_km,1)}</td><td class="num">${fmt(s.dist_km,1)}</td><td class="num">${fmt(s.gain)}</td><td class="num">${fmt(s.loss)}</td><td class="num">${fmt(s.alt_max)}</td>${c.technicality?`<td class="num">${fmt(s.tech_mean,2)}</td>`:''}<td class="num">${a?a.cutoff||'–':'–'}</td></tr>`;});
+  h+=`</tbody></table></div>
+  <div class="two2"><div class="card"><h2>Répartition par pente</h2><div id="cls" style="height:260px"></div></div>
+  <div class="card"><h2>Montées et descentes (&gt; 100 m)</h2><table><thead><tr><th>Type</th><th>Km</th><th>Dist.</th><th>Dénivelé</th><th>Pente</th></tr></thead><tbody>`;
+  c.climbs.forEach(x=>h+=`<tr><td>${x.type==='climb'?'Montée':'Descente'}</td><td class="num">${fmt(x.start_km,1)}</td><td class="num">${fmt(x.dist_km,1)} km</td><td class="num">${fmt(x.gain)} m</td><td class="num">${fmt(x.avg_grade,1)} %</td></tr>`);
+  h+='</tbody></table></div></div>';
+  if(!c.technicality) h+=`<p class="note">${ICON_ALERT}<span>Technicité OSM pas encore disponible (Overpass lent). Elle apparaîtra dès la création du cache.</span></p>`;
+  else h+=`<div class="card"><h2>Technicité OpenStreetMap</h2><p class="mute" style="margin:0">${fmt(c.technicality.matched_pct)} % de la trace rattachée à un chemin OSM · ${Object.entries(c.technicality.by_highway).map(([k,v])=>k+' '+v+' %').join(', ')}</p></div>`;
+  $('#course_body').innerHTML=h;
   initMap(c); initCharts(c);
-}).catch(e=>missing('#course',e));
+}).catch(e=>missing('#course_body',e));
 
 
 function renderCP(f, showV=true, showP=true, showVam=true){
@@ -251,17 +395,17 @@ function renderCP(f, showV=true, showP=true, showVam=true){
   const durs=Object.keys(f.mean_max_gap_kmh).map(Number).sort((a,b)=>a-b), fit=[180,300,600,1200,1800];
   const cp=f.cp_w, W=f.w_prime_j, hrcs=f.hr_at_best['1800']||f.hr_at_best['1200'];
   const cpDiff=(f.cp_flat_w&&f.cp_uphill_w)?(f.cp_uphill_w-f.cp_flat_w):null;
-  if(document.querySelector('#cp_kpis')) document.querySelector('#cp_kpis').innerHTML=kp(fmt1(f.cs_kmh,1)+' km/h','CS · '+pace(60/f.cs_kmh)+'/km équiv. plat')+kp(fmt1(f.d_prime_m)+' m',"D' (réserve anaérobie)")
-    +(cp?kp(fmt1(cp)+' W','CP · puissance critique')+kp(fmt1(W/1000,1)+' kJ',"W'"):'')
-    +(f.cp_flat_w?kp(fmt1(f.cp_flat_w)+' W','CP à plat (±3 %)'):'')
-    +(f.cp_uphill_w?kp(fmt1(f.cp_uphill_w)+' W','CP en côte (>8 %)'+(cpDiff!=null?` · ${(cpDiff>=0?'+':'')+fmt1(cpDiff)} W (${(cpDiff>=0?'+':'')+fmt1(100*cpDiff/f.cp_flat_w)} %)`:'')):'')
-    +kp(fmt1(hrcs)+' bpm','FC à CS (meilleur 20–30 min)');
+  if($('#cp_kpis')) $('#cp_kpis').innerHTML=kp(fmt1(f.cs_kmh,1)+' km/h','CS · '+pace(60/f.cs_kmh)+'/km équiv. plat')+kp(fmt1(f.d_prime_m)+' m',"D' réserve anaérobie")
+    +(cp?kp(fmt1(cp)+' W','CP puissance critique')+kp(fmt1(W/1000,1)+' kJ',"W'"):'')
+    +(f.cp_flat_w?kp(fmt1(f.cp_flat_w)+' W','CP plat (±3 %)'):'')
+    +(f.cp_uphill_w?kp(fmt1(f.cp_uphill_w)+' W','CP côte (> 8 %)'+(cpDiff!=null?` · ${(cpDiff>=0?'+':'')+fmt1(cpDiff)} W`:'')):'')
+    +kp(fmt1(hrcs)+' bpm','FC à CS (20–30 min)');
   if(showV||showP||showVam) Charts.critical(f);
-  if(document.querySelector('#cp_table')){
-    let t='<tr><th>Durée</th><th>Vitesse équiv. plat</th><th>Allure équiv.</th><th>% CS</th><th>VAM &gt;8 %</th><th>Puissance</th><th>CP plat</th><th>CP côte</th><th>FC (vitesse)</th></tr>';
+  if($('#cp_table')){
+    let t='<thead><tr><th>Durée</th><th>Vitesse équiv.</th><th>Allure équiv.</th><th>% CS</th><th>VAM &gt; 8 %</th><th>Puissance</th><th>CP plat</th><th>CP côte</th><th>FC</th></tr></thead><tbody>';
     durs.forEach(d=>{const v=f.mean_max_gap_kmh[d], p=f.mean_max_power[d], vm=f.mean_max_vam_mh&&f.mean_max_vam_mh[d], pf=f.mean_max_power_flat&&f.mean_max_power_flat[d], pu=f.mean_max_power_uphill&&f.mean_max_power_uphill[d], inFit=fit.includes(d);
-      t+=`<tr class="${inFit?'':'dim'}"><td>${d<3600?d/60+' min':d/3600+' h'}${inFit?' ●':''}</td><td>${fmt1(v,1)} km/h</td><td>${pace(60/v)}/km</td><td>${fmt1(100*v/f.cs_kmh)} %</td><td>${vm?fmt1(vm)+' m/h':'–'}</td><td>${p?fmt1(p)+' W':'–'}</td><td>${pf?fmt1(pf)+' W':'–'}</td><td>${pu?fmt1(pu)+' W':'–'}</td><td>${fmt1(f.hr_at_best[d])}</td></tr>`;});
-    document.querySelector('#cp_table').innerHTML=t+'<tr><td colspan="9" class="mute">● = durée utilisée pour ajuster le modèle (3, 5, 10, 20, 30 min).</td></tr>';
+      t+=`<tr class="${inFit?'':'dim'}"><td>${d<3600?d/60+' min':d/3600+' h'}${inFit?' <span class="badge">fit</span>':''}</td><td class="num">${fmt1(v,1)} km/h</td><td class="num">${pace(60/v)}/km</td><td class="num">${fmt1(100*v/f.cs_kmh)} %</td><td class="num">${vm?fmt1(vm)+' m/h':'–'}</td><td class="num">${p?fmt1(p)+' W':'–'}</td><td class="num">${pf?fmt1(pf)+' W':'–'}</td><td class="num">${pu?fmt1(pu)+' W':'–'}</td><td class="num">${fmt1(f.hr_at_best[d])}</td></tr>`;});
+    $('#cp_table').innerHTML=t+'</tbody><tfoot><tr><td colspan="9" class="mute" style="border:0;padding-top:8px">fit = durée utilisée pour ajuster le modèle (3, 5, 10, 20, 30 min)</td></tr></tfoot>';
   }
 }
 
@@ -274,73 +418,75 @@ J('/api/profile').then(f=>{
   function pager(cur){
     const i=navOrder.indexOf(cur);
     const prev=i>1?dimByKey[navOrder[i-1]]:null, next=i<navOrder.length-1?dimByKey[navOrder[i+1]]:null;
-    return `<div class="row2" style="justify-content:space-between;margin-top:14px">${prev?`<button class="btn sec" data-dim="${prev.key}">← ${prev.label} (${fmt(prev.score,0)})</button>`:'<span></span>'}${next?`<button class="btn sec" data-dim="${next.key}">${next.label} (${fmt(next.score,0)}) →</button>`:'<span></span>'}</div>`;
+    return `<div class="row2" style="justify-content:space-between;margin-top:16px">${prev?`<button class="btn sec" data-dim="${prev.key}">← ${prev.label} (${fmt(prev.score,0)})</button>`:'<span></span>'}${next?`<button class="btn sec" data-dim="${next.key}">${next.label} (${fmt(next.score,0)}) →</button>`:'<span></span>'}</div>`;
   }
 
   function renderDim(k){
     activeDim=k;
-    const nav=`<div class="mnav"><button data-dim="overview" class="${k==='overview'?'on':''}">Ma matrice</button>${dims.map(x=>`<button data-dim="${x.key}" class="${k===x.key?'on':''}">${x.label} <b>${x.score!=null?fmt(x.score,0):'–'}</b></button>`).join('')}</div>`;
+    const nav=`<div class="mnav"><button data-dim="overview" class="${k==='overview'?'on':''}">Matrice</button>${dims.map(x=>`<button data-dim="${x.key}" class="${k===x.key?'on':''}">${x.label}<b>${x.score!=null?fmt(x.score,0):'–'}</b></button>`).join('')}</div>`;
     let body='';
     if(k==='overview'){
-      body=`<div class="grid">${kp(m.global_score!=null?fmt(m.global_score,0)+' / 100':'–','Score global · '+m.archetype)}${kp(f.n_runs,'sorties analysées')}${kp(fmt(f.span_days),"jours d'historique")}${kp(fmt(f.longest_h,1)+' h','sortie la plus longue')}${kp(fmt(f.cs_kmh,1)+' km/h','CS (équiv. plat)')}${f.vam_crit_mh?kp(fmt(f.vam_crit_mh)+' m/h','VAM critique (>8 %)'):''}</div>
-      <div class="card"><h2>Ma matrice · ${m.archetype}</h2><p class="mute">${m.archetype_desc}</p>
+      body=`<div class="grid">${kp(m.global_score!=null?fmt(m.global_score,0)+' / 100':'–','Score global · '+m.archetype)}${kp(f.n_runs,'Sorties analysées')}${kp(fmt(f.span_days)+' j','Historique')}${kp(fmt(f.longest_h,1)+' h','Plus longue sortie')}${kp(fmt(f.cs_kmh,1)+' km/h','CS (équiv. plat)')}${f.vam_crit_mh?kp(fmt(f.vam_crit_mh)+' m/h','VAM critique (> 8 %)'):''}</div>
+      <div class="card"><h2>${esc(m.archetype)}</h2><p class="mute" style="margin:0 0 16px">${esc(m.archetype_desc)}</p>
       <div class="two2"><div id="radar" style="height:340px"></div>
-      <div class="dimgrid">${dims.map(c=>`<div class="dimcard" data-dim="${c.key}"><div style="display:flex;justify-content:space-between"><b>${c.label}</b><b style="color:var(--acc)">${c.score!=null?fmt(c.score,0)+' / 100':'–'}</b></div><div style="font-size:13px;margin:4px 0">${c.summary}</div><div class="mute" style="font-size:12px">${c.vs_profile}</div></div>`).join('')}</div></div>
-      <p class="mute" style="margin-top:8px">Clique sur une dimension pour ouvrir son analyse détaillée (courbes P25–P75, volumes hebdomadaires et lecture rapide).</p></div>`;
+      <div class="dimgrid">${dims.map(c=>`<div class="dimcard" data-dim="${c.key}"><div class="dimcard-head"><b>${c.label}</b><span class="dimcard-score">${c.score!=null?fmt(c.score,0)+'/100':'–'}</span></div><div style="font-size:13px;color:var(--ink-2)">${esc(c.summary)}</div><div class="mute" style="font-size:12px">${esc(c.vs_profile)}</div></div>`).join('')}</div></div>
+      <p class="mute" style="margin:12px 0 0">Sélectionne une dimension pour ouvrir les courbes P25–P75 et les volumes hebdomadaires</p></div>`;
     } else if(k==='montee'){
       const x=dimByKey.montee||{};
-      body=`<div class="card"><h2>Montée · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}.</p><p class="mute">Barème : ${x.scale}.</p></div>
-      <div class="card"><h2>VAM selon la pente (médiane P50 et bande P25–P75)</h2><div id="vam_band" style="height:320px"></div></div>
-      <div class="two2"><div class="card"><h2>Montées continues par durée (12 dernières sem.)</h2><div id="seg_up" style="height:280px"></div></div>
+      body=`<div class="card"><h2>Montée<span class="mono" style="color:var(--acc)">${x.score!=null?fmt(x.score,0)+' / 100':'–'}</span></h2><p style="margin:0 0 6px;color:var(--ink-2)">${esc(x.vs_profile)}. ${esc(x.summary)}.</p><p class="mute" style="margin:0">Barème : ${esc(x.scale)}</p></div>
+      <div class="card"><h2>VAM selon la pente (médiane P50 et P25–P75)</h2><div id="vam_band" style="height:320px"></div></div>
+      <div class="two2"><div class="card"><h2>Montées continues (12 dernières sem.)</h2><div id="seg_up" style="height:280px"></div></div>
       <div class="card"><h2>VAM critique (&gt; 8 %)</h2><div id="mm_vam" style="height:280px"></div></div></div>
-      <div class="card"><h2>D+ hebdomadaire par classe de pente</h2><div class="ctl"><span>Ordonnée :</span><label><input type="radio" name="wup" value="m" checked> D+ (m)</label><label><input type="radio" name="wup" value="min"> Temps (min)</label></div><div id="wk_up" style="height:320px"></div></div>`+pager(k);
+      <div class="card"><h2>D+ hebdomadaire par classe de pente</h2><div class="ctl"><span>Ordonnée</span><label><input type="radio" name="wup" value="m" checked> D+ (m)</label><label><input type="radio" name="wup" value="min"> Temps (min)</label></div><div id="wk_up" style="height:320px"></div></div>`+pager(k);
     } else if(k==='descente'){
       const x=dimByKey.descente||{};
-      body=`<div class="card"><h2>Descente · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}.</p><p class="mute">Barème : ${x.scale}.</p></div>
-      <div class="card"><h2>VDM selon la pente (médiane P50 et bande P25–P75)</h2><div id="vdm_band" style="height:320px"></div></div>
-      <div class="card"><h2>Descentes continues par durée (12 dernières sem.)</h2><div id="seg_dn" style="height:280px"></div></div>
-      <div class="card"><h2>D− hebdomadaire par classe de pente</h2><div class="ctl"><span>Ordonnée :</span><label><input type="radio" name="wdn" value="m" checked> D− (m)</label><label><input type="radio" name="wdn" value="min"> Temps (min)</label></div><div id="wk_dn" style="height:320px"></div></div>`+pager(k);
+      body=`<div class="card"><h2>Descente<span class="mono" style="color:var(--acc)">${x.score!=null?fmt(x.score,0)+' / 100':'–'}</span></h2><p style="margin:0 0 6px;color:var(--ink-2)">${esc(x.vs_profile)}. ${esc(x.summary)}.</p><p class="mute" style="margin:0">Barème : ${esc(x.scale)}</p></div>
+      <div class="card"><h2>VDM selon la pente (médiane P50 et P25–P75)</h2><div id="vdm_band" style="height:320px"></div></div>
+      <div class="card"><h2>Descentes continues (12 dernières sem.)</h2><div id="seg_dn" style="height:280px"></div></div>
+      <div class="card"><h2>D− hebdomadaire par classe de pente</h2><div class="ctl"><span>Ordonnée</span><label><input type="radio" name="wdn" value="m" checked> D− (m)</label><label><input type="radio" name="wdn" value="min"> Temps (min)</label></div><div id="wk_dn" style="height:320px"></div></div>`+pager(k);
     } else if(k==='endurance'){
       const x=dimByKey.endurance||{};
-      body=`<div class="card"><h2>Endurance · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}.</p><p class="mute">Barème : ${x.scale}.</p></div>
-      <div class="card"><h2>Tenue de l'effort selon la durée (dérive Theil-Sen)</h2>${d.pooled_pct_per_h!=null?`<p><b>${fmt(d.pooled_pct_per_h,1)} %/h</b> (IC ${fmt(d.pooled_lo,1)} à ${fmt(d.pooled_hi,1)}) sur ${d.n} sorties longues (${d.pooled_blocks} blocs).</p>`:''}<div id="dur" style="height:${60+40*(f.durability_runs.length+1)}px"></div></div>
-      <div class="card"><h2>Vos sorties les plus longues</h2><div id="long_runs" style="height:320px"></div></div>`+pager(k);
+      body=`<div class="card"><h2>Endurance<span class="mono" style="color:var(--acc)">${x.score!=null?fmt(x.score,0)+' / 100':'–'}</span></h2><p style="margin:0 0 6px;color:var(--ink-2)">${esc(x.vs_profile)}. ${esc(x.summary)}.</p><p class="mute" style="margin:0">Barème : ${esc(x.scale)}</p></div>
+      <div class="card"><h2>Dérive de l'efficience (Theil-Sen)</h2>${d.pooled_pct_per_h!=null?`<p style="margin:0 0 12px" class="mono">${fmt(d.pooled_pct_per_h,1)} %/h <span class="mute">(IC ${fmt(d.pooled_lo,1)} à ${fmt(d.pooled_hi,1)} · ${d.n} sorties · ${d.pooled_blocks} blocs)</span></p>`:''}<div id="dur" style="height:${60+40*(f.durability_runs.length+1)}px"></div></div>
+      <div class="card"><h2>Sorties les plus longues</h2><div id="long_runs" style="height:320px"></div></div>`+pager(k);
     } else if(k==='vitesse'){
       const x=dimByKey.vitesse||{};
-      body=`<div class="card"><h2>Vitesse · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}.</p><p class="mute">Barème : ${x.scale}.</p></div>
-      <div class="card"><h2>Records et modèles critiques (CS · CP plat vs côte &gt;8 % · VAM)</h2><div class="grid" id="cp_kpis"></div>
-      <div class="two"><div><h3>Vitesse critique (1 min – 2 h)</h3><div id="mm_v" style="height:380px"></div></div><div><h3>Puissance critique (globale, plat ±3 %, côte &gt;8 %)</h3><div id="mm_p" style="height:380px"></div></div></div>
-      <div id="mm_vam" class="hide"></div><table id="cp_table"></table></div>`+pager(k);
+      body=`<div class="card"><h2>Vitesse<span class="mono" style="color:var(--acc)">${x.score!=null?fmt(x.score,0)+' / 100':'–'}</span></h2><p style="margin:0 0 6px;color:var(--ink-2)">${esc(x.vs_profile)}. ${esc(x.summary)}.</p><p class="mute" style="margin:0">Barème : ${esc(x.scale)}</p></div>
+      <div class="grid" id="cp_kpis"></div>
+      <div class="card"><h2>Modèles critiques (CS · CP plat vs côte &gt; 8 %)</h2>
+      <div class="two"><div><h3>Vitesse critique (1 min – 2 h)</h3><div id="mm_v" style="height:360px"></div></div><div><h3>Puissance critique</h3><div id="mm_p" style="height:360px"></div></div></div>
+      <div id="mm_vam" class="hide"></div><table id="cp_table" style="margin-top:16px"></table></div>`+pager(k);
     } else if(k==='resilience'){
       const x=dimByKey.resilience||{};
       const cal=(rs.calendar_28d||[]).map(c=>`<i class="${c.status}" title="${c.date} : ${c.status}"></i>`).join('');
-      body=`<div class="card"><h2>Résilience · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}.</p><p class="mute">Barème : ${x.scale}.</p></div>
-      <div class="grid">${kp(fmt(rs.recent_km,0)+' km','4 dernières sem. (+'+rs.recent_gain+' m)')}${kp(rs.streak_weeks+' sem.','série active en cours')}${kp(fmt(rs.active_weeks_pct,0)+' %','semaines actives ('+rs.active_weeks+'/'+rs.total_weeks+')')}${kp(rs.this_week_runs+' · '+fmt(rs.this_week_km,1)+' km','cette semaine')}</div>
-      <div class="two2"><div class="card"><h2>Charge récente vs 4 fenêtres précédentes (28 j)</h2><div id="load_blk" style="height:280px"></div></div>
-      <div class="card"><h2>Calendrier des 28 derniers jours</h2><div class="cal28">${cal}</div><p class="mute">Foncé : sortie longue / soutenue (≥ 1h15, ≥ 15 km ou ≥ 500 m D+). Clair : sortie standard. Gris : repos.</p></div></div>
-      <div class="card"><h2>Durabilité observée par sortie longue</h2><div id="dur" style="height:${60+40*(f.durability_runs.length+1)}px"></div></div>`+pager(k);
+      body=`<div class="card"><h2>Résilience<span class="mono" style="color:var(--acc)">${x.score!=null?fmt(x.score,0)+' / 100':'–'}</span></h2><p style="margin:0 0 6px;color:var(--ink-2)">${esc(x.vs_profile)}. ${esc(x.summary)}.</p><p class="mute" style="margin:0">Barème : ${esc(x.scale)}</p></div>
+      <div class="grid">${kp(fmt(rs.recent_km,0)+' km','4 sem. (+'+rs.recent_gain+' m)')}${kp(rs.streak_weeks+' sem.','Série active')}${kp(fmt(rs.active_weeks_pct,0)+' %','Semaines actives ('+rs.active_weeks+'/'+rs.total_weeks+')')}${kp(rs.this_week_runs+' · '+fmt(rs.this_week_km,1)+' km','Cette semaine')}</div>
+      <div class="two2"><div class="card"><h2>Charge récente vs 4 fenêtres précédentes</h2><div id="load_blk" style="height:280px"></div></div>
+      <div class="card"><h2>Calendrier des 28 derniers jours</h2><div class="cal28">${cal}</div><p class="mute" style="margin:0">Soutenu : sortie longue ou dense (≥ 1h15, ≥ 15 km ou ≥ 500 m D+)</p></div></div>
+      <div class="card"><h2>Durabilité par sortie longue</h2><div id="dur" style="height:${60+40*(f.durability_runs.length+1)}px"></div></div>`+pager(k);
     } else if(k==='physiologie'){
       const x=dimByKey.physiologie||{};
-      body=`<div class="card"><h2>Physiologie · ${x.score!=null?fmt(x.score,0)+' / 100':'–'}</h2><p><b>Lecture rapide :</b> ${x.vs_profile}. ${x.summary}. FCmax estimée : ${fmt(f.hrmax)} bpm (couverture FC ${fmt(f.hr_coverage_pct,0)} %).</p><p class="mute">Barème : ${x.scale}.</p></div>
-      <div class="two2"><div class="card"><h2>Coût cardiaque de l'allure (GAP vs FC P25–P75)</h2><div id="hr_cost" style="height:320px"></div></div>
-      <div class="card"><h2>Temps dans les zones cardiaques (${fmt(f.total_hr_h,0)} h)</h2><div class="ctl"><label><input type="radio" name="hzm" value="karv" checked> Karvonen (FCmax)</label><label><input type="radio" name="hzm" value="crit" ${f.hr_zones_crit?'':'disabled'}> FC critique${f.hr_crit?' ('+fmt(f.hr_crit)+' bpm)':''}</label><span style="margin-left:auto"></span><label><input type="radio" name="hz" value="5" checked> 5 zones</label><label><input type="radio" name="hz" value="3"> 3 zones</label></div><div id="hr_zones" style="height:290px"></div></div></div>
-      <div class="card"><h2>Vitesse par type de pente (effort 70–90 % FCmax)</h2><div id="sl" style="height:300px"></div></div>`+pager(k);
+      body=`<div class="card"><h2>Physiologie<span class="mono" style="color:var(--acc)">${x.score!=null?fmt(x.score,0)+' / 100':'–'}</span></h2><p style="margin:0 0 6px;color:var(--ink-2)">${esc(x.vs_profile)}. ${esc(x.summary)}. FCmax estimée : <span class="mono">${fmt(f.hrmax)} bpm</span> (couverture <span class="mono">${fmt(f.hr_coverage_pct,0)} %</span>)</p><p class="mute" style="margin:0">Barème : ${esc(x.scale)}</p></div>
+      <div class="two2"><div class="card"><h2>Coût cardiaque de l'allure</h2><div id="hr_cost" style="height:320px"></div></div>
+      <div class="card"><h2>Zones cardiaques (${fmt(f.total_hr_h,0)} h)</h2><div class="ctl"><label><input type="radio" name="hzm" value="karv" checked> Karvonen</label><label><input type="radio" name="hzm" value="crit" ${f.hr_zones_crit?'':'disabled'}> FC critique${f.hr_crit?' ('+fmt(f.hr_crit)+')':''}</label><span style="margin-left:auto"></span><label><input type="radio" name="hz" value="5" checked> 5 zones</label><label><input type="radio" name="hz" value="3"> 3 zones</label></div><div id="hr_zones" style="height:290px"></div></div></div>
+      <div class="card"><h2>Vitesse par pente (70–90 % FCmax)</h2><div id="sl" style="height:300px"></div></div>`+pager(k);
     }
 
-    $('#profil').innerHTML=nav+body;
-    $('#profil').querySelectorAll('[data-dim]').forEach(el=>el.onclick=()=>renderDim(el.dataset.dim));
+    $('#profil_body').innerHTML=nav+body;
+    $('#profil_body').querySelectorAll('[data-dim]').forEach(el=>el.onclick=()=>renderDim(el.dataset.dim));
 
+    const acc=getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()||'#0f6b5c';
     if(k==='overview') Charts.runnerCard(f);
     if(k==='montee'){
-      Charts.bandCurve('vam_band', f.vam_curve, 'grade', {color:'#0f6b5c', unit:'m/h', xtitle:'Pente (%)', ytitle:'VAM (m/h)', xFmt:g=>`Pente ${g} %`});
-      Charts.segmentsBar('seg_up', f.continuous_segments, 'uphill', '#0f6b5c');
+      Charts.bandCurve('vam_band', f.vam_curve, 'grade', {color:acc, unit:'m/h', xtitle:'Pente (%)', ytitle:'VAM (m/h)', xFmt:g=>`Pente ${g} %`});
+      Charts.segmentsBar('seg_up', f.continuous_segments, 'uphill', acc);
       Charts.weeklyElev('wk_up', f.weekly_elevation, 'up', 'm');
       document.querySelectorAll('input[name=wup]').forEach(r=>r.onchange=()=>Charts.weeklyElev('wk_up', f.weekly_elevation, 'up', r.value));
-      if(f.vam_crit_mh && f.mean_max_vam_mh){ const vd=Object.keys(f.mean_max_vam_mh).map(Number).sort((a,b)=>a-b); Charts.critical(f); }
+      if(f.vam_crit_mh && f.mean_max_vam_mh){ Charts.critical(f); }
     }
     if(k==='descente'){
-      Charts.bandCurve('vdm_band', f.vdm_curve, 'grade', {color:'#2e90fa', unit:'m/h', xtitle:'Pente (%)', ytitle:'VDM (m/h)', xFmt:g=>`Pente ${g} %`});
-      Charts.segmentsBar('seg_dn', f.continuous_segments, 'downhill', '#2e90fa');
+      Charts.bandCurve('vdm_band', f.vdm_curve, 'grade', {color:'#2563a8', unit:'m/h', xtitle:'Pente (%)', ytitle:'VDM (m/h)', xFmt:g=>`Pente ${g} %`});
+      Charts.segmentsBar('seg_dn', f.continuous_segments, 'downhill', '#2563a8');
       Charts.weeklyElev('wk_dn', f.weekly_elevation, 'dn', 'm');
       document.querySelectorAll('input[name=wdn]').forEach(r=>r.onchange=()=>Charts.weeklyElev('wk_dn', f.weekly_elevation, 'dn', r.value));
     }
@@ -348,15 +494,16 @@ J('/api/profile').then(f=>{
     if(k==='vitesse'){ renderCP(f); }
     if(k==='resilience'){ Charts.loadBlocks('load_blk', rs.load_blocks); Charts.durability(f); }
     if(k==='physiologie'){
-      Charts.bandCurve('hr_cost', f.hr_cost, 'speed_kmh', {color:'#d92d20', unit:'bpm', xtitle:'Vitesse équiv. plat (km/h)', ytitle:'FC (bpm)', xFmt:s=>`${Charts.fr(s,1)} km/h (${Charts.pace(60/s)}/km)`});
-      const drawHZ=()=>{const m=document.querySelector('input[name=hzm]:checked')?.value==='crit'?'crit':'karv'; const z=m==='crit'&&f.hr_zones_crit?f.hr_zones_crit:f.hr_zones; Charts.hrZonesChart('hr_zones', z, document.querySelector('input[name=hz]:checked')?.value==='3');};
+      Charts.bandCurve('hr_cost', f.hr_cost, 'speed_kmh', {color:'#b44336', unit:'bpm', xtitle:'Vitesse équiv. plat (km/h)', ytitle:'FC (bpm)', xFmt:s=>`${Charts.fr(s,1)} km/h (${Charts.pace(60/s)}/km)`});
+      const drawHZ=()=>{const md=document.querySelector('input[name=hzm]:checked')?.value==='crit'?'crit':'karv'; const z=md==='crit'&&f.hr_zones_crit?f.hr_zones_crit:f.hr_zones; Charts.hrZonesChart('hr_zones', z, document.querySelector('input[name=hz]:checked')?.value==='3');};
       drawHZ();
       document.querySelectorAll('input[name=hz],input[name=hzm]').forEach(r=>r.onchange=drawHZ);
       Charts.slopeSpeed(f);
     }
   }
+  window.__rerenderProfile=()=>renderDim(activeDim);
   renderDim('overview');
-}).catch(e=>missing('#profil',e));
+}).catch(e=>missing('#profil_body',e));
 
 /* ------------------------------------------------------------ Plan de course */
 let pctAuto=true, stopNames=null, timer=null;
@@ -391,47 +538,49 @@ let driftInit=false;
 function syncDrift(p){
   const di=p.drift_info, m=di.measured;
   window.__measDrift=m?m.pct_per_h:null;
-  $('#d_meas').textContent=m?`${fmt(m.pct_per_h,1)} %/h`:'non disponible';
+  $('#d_meas').textContent=m?`${fmt(m.pct_per_h,1)} %/h`:'indisponible';
   $('#dm_meas').disabled=!m;
   if(!driftInit){driftInit=true;
     if(di.source==='mesurée') $('#dm_meas').checked=true; else {$('#dm_man').checked=true;$('#p_drift').value=di.used;}}
   const measured=$('#dm_meas').checked&&!!m;
   if(measured) $('#p_drift').value=m.pct_per_h;
   $('#p_drift').disabled=measured;
-  $('#d_note').textContent=m?`Mesurée sur ${m.runs} sorties longues (${m.blocks} blocs) : efficience ${fmt(m.raw,1)} %/h, intervalle ${fmt(m.ci_lo,1)} à ${fmt(m.ci_hi,1)}. `+(di.reliable?'Mesure fiable.':'Mesure peu fiable (intervalle proche de zéro ou peu de données) : préfère une valeur manuelle ou la valeur par défaut (1,5 %/h).'):'Pas de mesure dans le profil : valeur par défaut 1,5 %/h, modifiable.';
+  $('#d_note').textContent=m?`${m.runs} sorties longues (${m.blocks} blocs) · efficience ${fmt(m.raw,1)} %/h (IC ${fmt(m.ci_lo,1)} à ${fmt(m.ci_hi,1)}) · `+(di.reliable?'fiable':'peu fiable, préfère une valeur manuelle'):'Aucune mesure : valeur par défaut 1,5 %/h';
   refreshLabels();
 }
 function hrNote(p){
   const m=p.hr_info, s0=p.sections[0];
   if(m&&s0&&s0.hr_method==='modèle FC-puissance')
-    return `FC cible = FC attendue à la puissance cible de chaque section d'après ton modèle personnel (FC = ${fmt(m.a)} + ${fmt(m.b,3)} × puissance${m.c_per_h?` + ${fmt(m.c_per_h,1)} bpm/h de dérive`:', dérive cardiaque non mesurable sur tes sorties : supposée nulle'}), ajusté sur ${fmt(m.n)} fenêtres de 30 s ; la fourchette est l'écart habituel sur 10 min (±${fmt(m.rmse_10min,0)} bpm). Tes données couvrent ${fmt(m.t_max_h,1)} h : au-delà, c'est une extrapolation (FC bornée à 97 % de la FCmax).`;
-  return "FC cible approximative (interpolation entre ton effort de référence et tes records de 30 min) : sans données de puissance, elle ne dépend que de l'effort moyen.";
+    return `FC cible estimée par modèle personnel (FC = ${fmt(m.a)} + ${fmt(m.b,3)} × puissance${m.c_per_h?` + ${fmt(m.c_per_h,1)} bpm/h`:''}, ±${fmt(m.rmse_10min,0)} bpm sur 10 min, ${fmt(m.n)} fenêtres de 30 s, couvert jusqu'à ${fmt(m.t_max_h,1)} h).`;
+  return "FC cible par interpolation entre effort de référence et records de 30 min (aucune donnée de puissance).";
 }
 function renderPlan(p){
+  window.__planData=p;
   syncDrift(p);
   if(!parseTarget()&&pctAuto) $('#p_pct').value=Math.round(p.pct*100);
   if(parseTarget()) $('#p_pct').value=Math.round(p.pct*100);
-  $('#rec_note').textContent=`Recommandé pour ~${fmt(p.total_s/3600,1)} h : ${Math.round(p.recommended_pct*100)} % de CS (heuristique à calibrer). Ton allure d'entraînement de référence ≈ ${Math.round(p.pct_ref*100)} %.`;
+  $('#rec_note').textContent=`Recommandé pour ${fmt(p.total_s/3600,1)} h : ${Math.round(p.recommended_pct*100)} % CS (réf. ${Math.round(p.pct_ref*100)} %)`;
   refreshLabels();
   if(!stopNames){stopNames=p.sections.slice(0,-1).map(s=>s.to);
-    $('#stops').innerHTML=stopNames.map((n,i)=>`<label>Arrêt « ${esc(n)} » (min)<input type="number" class="stopin" min="0" max="60" step="1" value="${p.sections[i].stop_min}"></label>`).join('');
+    $('#stops').innerHTML=stopNames.map((n,i)=>`<label><span><span class="r-badge">R${i+1}</span>${esc(n)} (min)</span><input type="number" class="stopin" min="0" max="60" step="1" value="${p.sections[i].stop_min}"></label>`).join('');
     document.querySelectorAll('.stopin').forEach(e=>e.oninput=schedulePlan);}
   let msg='';
   if(p.target_h){const need=Math.round(p.solved_pct*100), rec=Math.round(p.recommended_pct*100), d=need-rec;
     const cls=d<=3?'ok':d<=10?'':'bad';
-    const txt=d<=3?'réaliste au regard de ton profil':d<=10?'ambitieux : au-dessus de l\'effort recommandé':'très ambitieux : peu compatible avec la durée';
-    msg=`<p>Pour finir en <b>${fmt(p.target_h,2).replace('.',' h ')}</b> il faut tenir <b>${need} %</b> de ta CS (recommandé ${rec} %) → <span class="${cls}">${txt}</span>.</p>`;}
+    const txt=d<=3?'réaliste':d<=10?'ambitieux (au-dessus de la recommandation)':'très ambitieux';
+    msg=`<p style="margin:0 0 12px;font-size:13px">Cible <span class="mono">${fmt(p.target_h,2).replace('.',' h ')}</span> → effort requis <span class="mono">${need} % CS</span> (recommandé <span class="mono">${rec} %</span>) : <span class="${cls}">${txt}</span></p>`;}
   const margins=p.sections.filter(s=>s.cutoff_margin_min!=null).map(s=>s.cutoff_margin_min);
-  const marginKpi=margins.length?kp(fmt(Math.min(...margins)/60,1)+' h','Marge mini sur barrière'):kp('–','Marge sur barrière : aucune barrière saisie');
-  let h=`<div class="grid">${kp(p.total,'Temps total (arrêts inclus)')}${kp(p.finish_clock,'Arrivée')}${kp(Math.round(p.pct*100)+' %','Effort moyen visé (CS)')}${p.power?kp(fmt(p.power.avg)+' W','Puissance moyenne · '+fmt(p.power.pct_cp)+' % de ta CP'):''}${kp(fmt(p.stops_s/60)+' min','Temps aux ravitos')}${marginKpi}</div>
-  <div class="exports"><span class="mute">Exporter le plan :</span><a class="btn sec" id="x_pdf" href="/api/plan/export/pdf?${planQuery()}${window.nutQuery?window.nutQuery():''}" download>Fiche PDF</a><a class="btn sec" id="x_gpx" href="/api/plan/export/gpx?${planQuery()}${window.nutQuery?window.nutQuery():''}" download>GPX avec temps de passage</a></div>${msg}
-  <div class="card"><h2>Allure et temps de passage</h2><div id="plan_chart" style="height:520px"></div></div>
-  <div class="card"><h2>Plan par section</h2><table><tr><th>Section</th><th>Dist.</th><th>D+/D−</th><th>Temps</th><th>Allure</th><th>Passage</th><th>Heure</th><th>Arrêt</th><th>FC cible</th>${p.power?'<th>Puissance</th>':''}<th>Barrière (marge)</th><th>Météo</th></tr>`;
-  p.sections.forEach(s=>{const pc=s.pace_min_km, pm=Math.floor(pc), ps=Math.round((pc-pm)*60);
+  const marginKpi=margins.length?kp(fmt(Math.min(...margins)/60,1)+' h','Marge mini barrière'):kp('–','Aucune barrière');
+  let h=`<div class="grid">${kp(p.total,'Temps total')}${kp(p.finish_clock,'Arrivée')}${kp(Math.round(p.pct*100)+' %','Effort moyen (CS)')}${p.power?kp(fmt(p.power.avg)+' W','Puissance ('+fmt(p.power.pct_cp)+' % CP)'):''}${kp(fmt(p.stops_s/60)+' min','Temps aux ravitos')}${marginKpi}</div>
+  <div class="exports"><a class="btn sec" id="x_pdf" href="/api/plan/export/pdf?${planQuery()}${window.nutQuery?window.nutQuery():''}" download>${ICON_DL}<span>Fiche PDF</span></a><a class="btn sec" id="x_gpx" href="/api/plan/export/gpx?${planQuery()}${window.nutQuery?window.nutQuery():''}" download>${ICON_DL}<span>GPX horodaté</span></a></div>${msg}
+  <div class="card"><h2>Allure et temps de passage</h2><div id="plan_chart" style="height:500px"></div></div>
+  <div class="card"><h2>Plan par section</h2><table><thead><tr><th>Section</th><th>Dist.</th><th>D+/D−</th><th>Temps</th><th>Allure</th><th>Passage</th><th>Heure</th><th>Arrêt</th><th>FC cible</th>${p.power?'<th>Puissance</th>':''}<th>Barrière</th><th>Météo</th></tr></thead><tbody>`;
+  p.sections.forEach((s,i)=>{const pc=s.pace_min_km, pm=Math.floor(pc), ps=Math.round((pc-pm)*60);
+    const badge=i<p.sections.length-1?`<span class="r-badge">R${i+1}</span>`:'';
     const mg=s.cutoff_margin_min!=null?`${s.cutoff} (<span class="${s.cutoff_margin_min<60?'bad':''}">${fmt(s.cutoff_margin_min/60,1)} h</span>)`:'–';
     const w=s.temp!=null?`${fmt(s.temp,0)} °C · ${s.rain_mm_h>0.2?fmt(s.rain_mm_h,1)+' mm/h · ':''}${fmt(s.wind_kmh)} km/h`:'–';
-    h+=`<tr><td>${esc(s.from)} → ${esc(s.to)}</td><td>${fmt(s.dist_km,1)}</td><td>+${fmt(s.gain)} / −${fmt(s.loss)}</td><td>${s.time}</td><td>${pm}'${String(ps).padStart(2,'0')}/km</td><td>${s.arrival}</td><td>${s.clock}</td><td>${s.stop_min||'–'}</td><td>${fmt(s.hr_target)} bpm${s.hr_lo!=null?`<br><span class="mute">${fmt(s.hr_lo)}–${fmt(s.hr_hi)}</span>`:''}</td>${p.power?`<td>${fmt(s.power_w)} W <span class="mute">(${fmt(s.power_pct_cp)} %)</span></td>`:''}<td>${mg}</td><td>${w}</td></tr>`;});
-  h+=`</table><p class="mute">Allure = temps de déplacement sur la section, arrêt exclu. ${hrNote(p)} Météo : ${esc(p.weather_source||'indisponible')}.${!p.weather_forecast_until&&p.weather_forecast_from?` <b>Les prévisions réelles seront disponibles à partir du ${new Date(p.weather_forecast_from+'T12:00').toLocaleDateString('fr-FR')}</b> (16 jours avant le départ) ; elles sont plus fiables à l'approche de la course, et la page les utilisera automatiquement.`:''}</p></div>`;
+    h+=`<tr><td>${esc(s.from)} → ${badge}${esc(s.to)}</td><td class="num">${fmt(s.dist_km,1)}</td><td class="num">+${fmt(s.gain)} / −${fmt(s.loss)}</td><td class="num">${s.time}</td><td class="num">${pm}'${String(ps).padStart(2,'0')}/km</td><td class="num">${s.arrival}</td><td class="num">${s.clock}</td><td class="num">${s.stop_min||'–'}</td><td class="num">${fmt(s.hr_target)} bpm${s.hr_lo!=null?`<br><span class="mute">${fmt(s.hr_lo)}–${fmt(s.hr_hi)}</span>`:''}</td>${p.power?`<td class="num">${fmt(s.power_w)} W<br><span class="mute">${fmt(s.power_pct_cp)} %</span></td>`:''}<td class="num">${mg}</td><td class="num">${w}</td></tr>`;});
+  h+=`</tbody></table><p class="mute" style="margin:12px 0 0">Allure hors arrêts. ${hrNote(p)} Météo : ${esc(p.weather_source||'indisponible')}${!p.weather_forecast_until&&p.weather_forecast_from?` — prévisions réelles disponibles à partir du ${new Date(p.weather_forecast_from+'T12:00').toLocaleDateString('fr-FR')}`:''}.</p></div>`;
   $('#plan_out').innerHTML=h;
   Charts.plan(p);
 }
@@ -446,39 +595,46 @@ refreshLabels(); loadPlan();
 let lastRunning=false;
 function jobBlock(j){
   if(!j) return '';
-  if(j.state==='running') return `<div class="bar"><i style="width:${Math.round(j.progress*100)}%"></i></div><div class="mute">${esc(j.message)} (${Math.round(j.progress*100)} %)</div>`;
-  if(j.state==='error') return `<div class="err">Échec : ${esc(j.message)}</div>`;
-  return j.message&&j.message!=='Terminé'?`<div class="mute">${esc(j.message)}</div>`:'';
+  if(j.state==='running'){
+    const frac=Math.max(0,Math.min(1,j.progress||0));
+    return `<div class="bar"><i style="transform:scaleX(${frac})"></i></div><div class="mute">${esc(j.message)} (${Math.round(frac*100)} %)</div>`;
+  }
+  if(j.state==='error') return `<div class="err" style="margin-top:8px">Échec : ${esc(j.message)}</div>`;
+  return j.message&&j.message!=='Terminé'?`<div class="mute" style="margin-top:8px">${esc(j.message)}</div>`:'';
 }
 function renderStatus(s){
   const g=s.gpx, a=s.archive, jc=s.jobs.course, jp=s.jobs.profile;
   $('#gpx_state').innerHTML='<div class="state">'+(g.present&&!g.error
-    ?`<b>${esc(g.name)}</b><br>${g.km} km · D+ ${g.gain} m · D− ${g.loss} m · ${g.aids} ravito(s)${g.aids_manual?' (saisis à la main)':''}<br>Technicité OSM : ${g.osm?'<span class="ok">chargée</span>':(jc&&jc.state==='running'?'téléchargement…':'<span class="err">non disponible</span>')}`
-    :(g.error?`<span class="err">${esc(g.error)}</span>`:'Aucun GPX déposé.'))+jobBlock(jc)+'</div>';
+    ?`<div style="font-weight:500;color:var(--ink)">${esc(g.name)}</div><div class="mono mute">${g.km} km · D+ ${g.gain} m · D− ${g.loss} m · ${g.aids} ravito(s)${g.aids_manual?' (manuel)':''}</div><div class="mute">Technicité OSM : ${g.osm?'<span class="ok">chargée</span>':(jc&&jc.state==='running'?'téléchargement…':'<span class="err">indisponible</span>')}</div>`
+    :(g.error?`<span class="err">${esc(g.error)}</span>`:'Aucun GPX déposé'))+jobBlock(jc)+'</div>';
   const t=Object.entries(a.by_type||{}).map(([k,v])=>v+' '+k.slice(1).toUpperCase()).join(', ');
-  $('#arc_state').innerHTML='<div class="state">'+(a.files?`<b>${a.files} fichier(s)</b> (${t})`:'Aucune activité déposée.')
-    +(a.profile_ready?`<br>Profil prêt : <b>${a.n_runs}</b> sorties de course analysées sur ${fmt(a.span_days)} jours, la plus longue ${fmt(a.longest_h,1)} h.`
-      +(a.files_selected!=null?`<br><span class="mute">${a.files_selected} fichier(s) retenu(s) sur ${a.files}${a.period_start&&a.period_end?` · du ${new Date(a.period_start*1000).toLocaleDateString('fr-FR')} au ${new Date(a.period_end*1000).toLocaleDateString('fr-FR')}`:''}</span>`:''):'')
-    +(a.files?`<div class="row"><label class="mute">Période analysée <select id="win" class="sel">${[[180,'6 derniers mois'],[365,'12 derniers mois'],[730,'2 dernières années'],[0,'Toute l\'archive']].map(([v,l])=>`<option value="${v}"${v===a.window_days?' selected':''}>${l}</option>`).join('')}</select></label></div>`:'')
-    +jobBlock(jp)+(a.files?`<div class="row"><button class="btn sec" id="b_recompute">Recalculer le profil</button><button class="btn danger" id="b_clear">Supprimer l'archive</button></div>`:'')+'</div>';
+  $('#arc_state').innerHTML='<div class="state">'+(a.files?`<div style="font-weight:500;color:var(--ink)">${a.files} fichier(s) <span class="mute">(${t})</span></div>`:'Aucune activité déposée')
+    +(a.profile_ready?`<div class="mute">Profil prêt : <span class="mono" style="color:var(--ink)">${a.n_runs}</span> sorties sur <span class="mono">${fmt(a.span_days)} j</span> · max <span class="mono">${fmt(a.longest_h,1)} h</span></div>`
+      +(a.files_selected!=null?`<div class="mute mono">${a.files_selected}/${a.files} retenus${a.period_start&&a.period_end?` · ${new Date(a.period_start*1000).toLocaleDateString('fr-FR')} – ${new Date(a.period_end*1000).toLocaleDateString('fr-FR')}`:''}</div>`:''):'')
+    +(a.files?`<div class="row"><label class="mute" style="display:flex;align-items:center;gap:8px">Période <select id="win" class="sel" style="height:32px">${[[180,'6 derniers mois'],[365,'12 derniers mois'],[730,'2 dernières années'],[0,'Toute l\'archive']].map(([v,l])=>`<option value="${v}"${v===a.window_days?' selected':''}>${l}</option>`).join('')}</select></label></div>`:'')
+    +jobBlock(jp)+(a.files?`<div class="row"><button class="btn sec sm" id="b_recompute">Recalculer le profil</button><button class="btn danger sm" id="b_clear">Supprimer l'archive</button></div>`:'')+'</div>';
   const win=$('#win'); if(win) win.onchange=async()=>{await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({window_days:Number(win.value)})});lastRunning=true;poll();};
   const rb=$('#b_recompute'); if(rb) rb.onclick=async()=>{await fetch('/api/recompute',{method:'POST'});poll();};
   const cb=$('#b_clear'); if(cb) cb.onclick=async()=>{if(confirm("Supprimer toutes les activités déposées et le profil calculé ?")){await fetch('/api/archive',{method:'DELETE'});poll();}};
   const ic=s.intervals||{};
   if(ic.configured){
-    $('#icu_badge').innerHTML=`<span class="ok">Connecté (${esc(ic.key_hint)})</span>`+(ic.last_sync?` · dernière synchro ${new Date(ic.last_sync*1000).toLocaleString('fr-FR')}`:'');
+    $('#icu_badge').className='badge t';
+    $('#icu_badge').textContent=`Connecté (${ic.key_hint})`;
     if(!$('#icu_id').dataset.edited) $('#icu_id').value=ic.athlete_id||'0';
-    $('#icu_key').placeholder='Enregistrée ('+ic.key_hint+') — laisser vide pour réutiliser';
+    $('#icu_key').placeholder='Enregistrée — laisser vide pour réutiliser';
+    $('#icu_key_hint').textContent=ic.last_sync?`Dernière synchro : ${new Date(ic.last_sync*1000).toLocaleString('fr-FR')}`:'Clé enregistrée dans ton stockage privé';
     $('#b_icu_del').classList.remove('hide');
   } else {
+    $('#icu_badge').className='badge';
     $('#icu_badge').textContent='Non configuré';
-    $('#icu_key').placeholder='Clé API Intervals.icu';
+    $('#icu_key').placeholder='Clé API';
+    $('#icu_key_hint').textContent='Enregistrée dans ton stockage privé';
     $('#b_icu_del').classList.add('hide');
   }
 }
 $('#icu_id').oninput=e=>{e.target.dataset.edited='1';};
 $('#b_icu_sync').onclick=async()=>{
-  $('#icu_msg').innerHTML='<span class="mute">Synchronisation et calcul du profil en cours… (peut prendre quelques dizaines de secondes)</span>';
+  $('#icu_msg').innerHTML='<span class="mute">Synchronisation et calcul en cours…</span>';
   $('#b_icu_sync').disabled=true;
   try{
     const r=await fetch('/api/intervals/sync',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -497,14 +653,14 @@ async function poll(){
   clearTimeout(pollTimer);
   const s=await (await fetch('/api/status')).json(); renderStatus(s);
   const running=Object.values(s.jobs).some(j=>j.state==='running');
-  if(lastRunning&&!running){ location.reload(); return; }   // un traitement vient de finir : on rafraîchit toutes les pages
+  if(lastRunning&&!running){ location.reload(); return; }
   lastRunning=running;
   if(running) pollTimer=setTimeout(poll,1500);
 }
 function upload(url,fd,onprog){return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('POST',url);
   x.upload.onprogress=e=>e.lengthComputable&&onprog(e.loaded/e.total);
   x.onload=()=>{let b={};try{b=JSON.parse(x.responseText);}catch(e){} x.status<300?res(b):rej(b.detail||('Erreur '+x.status));};
-  x.onerror=()=>rej('Connexion au serveur perdue.');x.send(fd);});}
+  x.onerror=()=>rej('Connexion au serveur perdue');x.send(fd);});}
 function wireDrop(dropId,inputId,handler){
   const d=$('#'+dropId), i=$('#'+inputId);
   ['dragenter','dragover'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add('over');}));
@@ -512,7 +668,7 @@ function wireDrop(dropId,inputId,handler){
   d.addEventListener('drop',e=>handler([...e.dataTransfer.files]));
   i.onchange=()=>{handler([...i.files]);i.value='';};
 }
-function sending(sel,pct){$(sel).innerHTML=`<div class="state"><div class="bar"><i style="width:${Math.round(pct*100)}%"></i></div><div class="mute">Envoi… ${Math.round(pct*100)} %</div></div>`;}
+function sending(sel,pct){$(sel).innerHTML=`<div class="state"><div class="bar"><i style="transform:scaleX(${Math.max(0,Math.min(1,pct))})"></i></div><div class="mute">Envoi… ${Math.round(pct*100)} %</div></div>`;}
 wireDrop('drop_gpx','in_gpx',async files=>{
   if(!files.length) return; const fd=new FormData(); fd.append('file',files[0]);
   try{await upload('/api/upload/gpx',fd,p=>sending('#gpx_state',p)); lastRunning=true; poll();}
@@ -524,7 +680,7 @@ wireDrop('drop_arc','in_arc',async files=>{
   const batches=[]; let cur=[], sz=0;
   for(const f of files){
     if(f.size>4*1024*1024 && f.name.toLowerCase().endsWith('.zip')){
-      $('#arc_state').innerHTML='<div class="err state">Archive ZIP trop volumineuse pour un envoi direct (&gt; 4 Mo). Décompresse-la et sélectionne les fichiers .fit/.gpx/.tcx, ou synchronise via Intervals.icu.</div>';
+      $('#arc_state').innerHTML='<div class="err state">Archive ZIP supérieure à 4 Mo : décompresse-la pour sélectionner les fichiers .fit/.gpx/.tcx, ou synchronise via Intervals.icu</div>';
       return;
     }
     if(cur.length && sz+f.size>MAX_BATCH){ batches.push(cur); cur=[]; sz=0; }
@@ -545,14 +701,14 @@ wireDrop('drop_arc','in_arc',async files=>{
   catch(e){poll().then(()=>$('#arc_state').insertAdjacentHTML('afterbegin',`<div class="err state">${esc(e)}</div>`));}
 });
 
-/* ravitos */
+/* Ravitos */
 async function loadAids(){
   let d; try{d=await J('/api/aids');}catch(e){return;}
-  const box=$('#aids_ed'); box.innerHTML=`<p class="mute">${d.manual?'Liste saisie à la main.':'Détectés automatiquement dans le GPX.'} Distance totale : ${fmt(d.total_km,1)} km. Barrière = temps limite depuis le départ (ex. 4h30), facultatif.</p><div id="aid_rows"></div>
-  <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn sec" id="aid_add">+ Ajouter un ravito</button><button class="btn" id="aid_save">Enregistrer</button>${d.manual?'<button class="btn sec" id="aid_auto">Revenir à la détection automatique</button>':''}</div><div id="aid_msg" class="state"></div>`;
+  const box=$('#aids_ed'); box.innerHTML=`<p class="mute" style="margin:0 0 12px">${d.manual?'Liste manuelle':'Détection automatique dans le GPX'} · distance totale <span class="mono">${fmt(d.total_km,1)} km</span> · barrière facultative (ex. 4h30)</p><div id="aid_rows"></div>
+  <div class="row2"><button class="btn sec" id="aid_add" type="button">Ajouter un ravito</button><button class="btn accent" id="aid_save" type="button">Enregistrer</button>${d.manual?'<button class="btn sec" id="aid_auto" type="button">Détection automatique</button>':''}</div><div id="aid_msg" class="state"></div>`;
   const rows=$('#aid_rows');
   const add=(a={})=>{const r=document.createElement('div');r.className='aidrow';
-    r.innerHTML='<input class="a_name" placeholder="Nom"><input class="a_km" type="number" step="0.1" min="0" placeholder="km"><input class="a_cut" placeholder="Barrière (ex. 4h30)"><button class="btn danger" type="button">✕</button>';
+    r.innerHTML=`<input class="a_name" placeholder="Nom"><input class="a_km" type="number" step="0.1" min="0" placeholder="km"><input class="a_cut" placeholder="Barrière (4h30)"><button class="btn danger icon-only" type="button" aria-label="Supprimer">${ICON_X}</button>`;
     r.querySelector('.a_name').value=a.name||'';r.querySelector('.a_km').value=a.km??'';r.querySelector('.a_cut').value=a.cutoff||'';
     r.querySelector('button').onclick=()=>r.remove();rows.appendChild(r);};
   d.aids.forEach(add);
